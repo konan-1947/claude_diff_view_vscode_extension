@@ -164,6 +164,8 @@ export type IncomingMessage =
   | { type: 'claudeUi'; id: string; message: unknown }
   /** OMP2 tab `id`: a pointer action as a TSP event body ({ ev, id, ... }). */
   | { type: 'tspEvent'; id: string; event: Record<string, unknown> }
+  /** OMP tab `id`: an image pasted or dropped in the webview (base64); omp attaches it from a file path. */
+  | { type: 'omp2Image'; id: string; mime: string; data: string }
   | { type: 'getSettings' }
   | { type: 'updateSettings'; settings: TerminalSettingsPayload }
   | { type: 'installFont'; primary: string }

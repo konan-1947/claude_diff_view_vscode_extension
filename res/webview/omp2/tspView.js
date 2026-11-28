@@ -1159,10 +1159,7 @@
       }
       if (ctrlOrMeta && !e.altKey && (e.key === 'v' || e.key === 'V')) {
         e.preventDefault();
-        navigator.clipboard.readText().then((text) => {
-          if (text) send('\x1b[200~' + text + '\x1b[201~');
-          else send('\x16');
-        }).catch(() => send('\x16'));
+        pasteFromClipboard();
         return;
       }
       // Leave VS Code's own chords alone (Ctrl+Shift+…, Ctrl+Tab, Ctrl+PageUp/Down, Meta).
@@ -1192,7 +1189,58 @@
       keys.value = '';
       if (text) send(text);
     });
-    keys.addEventListener('paste', (e) => { e.preventDefault(); e.stopPropagation(); });
+    // Paste from a menu (Ctrl+V is handled in keydown): images go through the host, text as a bracketed paste.
+    keys.addEventListener('paste', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const dt = e.clipboardData;
+      if (!dt) return;
+      const images = Array.from(dt.files || []).filter((f) => /^image\//.test(f.type));
+      if (images.length) { images.forEach(sendImage); return; }
+      const text = dt.getData('text/plain');
+      if (text) send('\x1b[200~' + text + '\x1b[201~');
+    });
+    // Drop: image files (from the OS) through the host; file URIs (VS Code explorer) as paths.
+    root.addEventListener('dragover', (e) => { e.preventDefault(); });
+    root.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const dt = e.dataTransfer;
+      if (!dt) return;
+      const images = Array.from(dt.files || []).filter((f) => /^image\//.test(f.type));
+      if (images.length) { images.forEach(sendImage); focus(); return; }
+      const uris = (dt.getData('text/uri-list') || '').split(/\r?\n/).filter((u) => u && !u.startsWith('#'));
+      const paths = uris.map((u) => { try { return u.startsWith('file:') ? decodeURIComponent(new URL(u).pathname) : u; } catch { return u; } });
+      const text = paths.length ? paths.join(' ') : dt.getData('text/plain');
+      if (text) send('\x1b[200~' + text + '\x1b[201~');
+      focus();
+    });
+
+    function sendImage(blob) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const url = String(reader.result || '');
+        const comma = url.indexOf(',');
+        if (comma > 0 && opts.onImage) opts.onImage(blob.type || 'image/png', url.slice(comma + 1));
+      };
+      reader.readAsDataURL(blob);
+    }
+
+    // Ctrl+V: an image on the clipboard goes through the host (omp attaches a pasted image path);
+    // text is a bracketed paste; when the webview cannot read the clipboard, ^V lets omp read it.
+    function pasteFromClipboard() {
+      const readText = () => navigator.clipboard.readText().then((text) => {
+        if (text) send('\x1b[200~' + text + '\x1b[201~');
+        else send('\x16');
+      }).catch(() => send('\x16'));
+      if (!navigator.clipboard.read) { readText(); return; }
+      navigator.clipboard.read().then((items) => {
+        for (const item of items) {
+          const type = item.types.find((t) => /^image\//.test(t));
+          if (type) { item.getType(type).then(sendImage, readText); return; }
+        }
+        readText();
+      }).catch(readText);
+    }
 
     root.addEventListener('mouseup', () => {
       // Keep a text selection (to copy); otherwise give the keys back to omp.

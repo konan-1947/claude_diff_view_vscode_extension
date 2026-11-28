@@ -697,6 +697,11 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
         case 'closeSession':
           this.sessions.close(msg.id);
           return;
+        case 'omp2Image':
+          if (typeof msg.id === 'string' && typeof msg.data === 'string') {
+            this.sessions.attachOmpImage(msg.id, String(msg.mime || ''), msg.data);
+          }
+          return;
         case 'tspEvent':
           if (typeof msg.id === 'string' && msg.event && typeof msg.event === 'object') {
             this.sessions.sendTspEvent(msg.id, msg.event);

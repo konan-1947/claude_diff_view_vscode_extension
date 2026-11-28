@@ -1,3 +1,5 @@
+import * as crypto from 'crypto';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -212,6 +214,29 @@ export class TerminalSessionStore implements vscode.Disposable {
     this._onCreated.fire({ id, title: rec.title, kind: rec.kind });
     engine.start();
     return id;
+  }
+
+  /**
+   * OMP tab: an image pasted in its webview. omp's TUI attaches an image when a
+   * bracketed paste holds only an image file's path, so the bytes go to a temp
+   * file (named by their hash, so pasting the same image twice reuses it).
+   */
+  attachOmpImage(id: string, mime: string, base64: string): void {
+    const rec = this.sessions.get(id);
+    if (rec?.kind !== 'omp2') return;
+    const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp' } as Record<string, string>)[mime] ?? 'png';
+    const bytes = Buffer.from(base64, 'base64');
+    if (!bytes.length) return;
+    const dir = path.join(os.tmpdir(), 'ai-cli-diff-view-omp');
+    const file = path.join(dir, crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 32) + '.' + ext);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      if (!fs.existsSync(file)) fs.writeFileSync(file, bytes);
+    } catch (err) {
+      this._onError.fire({ id, message: 'Could not save the pasted image: ' + (err instanceof Error ? err.message : String(err)) });
+      return;
+    }
+    rec.engine.write('\x1b[200~' + file + '\x1b[201~');
   }
 
   /** OMP2 tab: a pointer action (TSP event) from its webview */
