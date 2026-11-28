@@ -1,4 +1,5 @@
 import * as crypto from 'crypto';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { commandLine } from '../omp/ompRpcProcess';
 import { findOmpCli } from '../omp/ompCli';
@@ -31,7 +32,7 @@ const TERN_VERSION = '0.9.36';
 const KINDS = ['col', 'row', 'card', 'section', 'rule', 'spacer', 'text', 'md', 'code', 'diff', 'ansi',
   'image', 'kv', 'stats', 'table', 'badge', 'kbd', 'icon', 'spinner', 'shimmer', 'elapsed', 'progress',
   'rate', 'list', 'item', 'tabs', 'editor', 'input', 'button', 'status', 'seg', 'overlay', 'toast', 'rows', 'picker', 'prefs',
-  'tool', 'checklist', 'agent', 'chart', 'meter', 'block', 'effort', 'scroll', 'message'];
+  'tool', 'checklist', 'agent', 'chart', 'meter', 'block', 'effort', 'scroll', 'message', 'shell'];
 const FEATURES = ['blobs', 'settle', 'adopt', 'dock', 'reduce-motion', 'aside', 'scroll', 'styles', 'flow', 'font'];
 const CELL = { w: 8, h: 17 };
 /** Longest APC string kept while waiting for its terminator (Tern's own limit). */
@@ -79,7 +80,20 @@ export class TspEngine implements vscode.Disposable {
   private readonly _onError = new vscode.EventEmitter<string>();
   readonly onError = this._onError.event;
 
-  constructor(private readonly cwd: string, cols: number, rows: number) {
+  /** Paths already passed to onBeforeWrite, per tool call ("<call>\0<path>"). */
+  private written = new Set<string>();
+
+  /**
+   * `onBeforeWrite` gets the absolute path of every file an edit/write tool call
+   * is about to change, as soon as omp names it (status running, target = path),
+   * so DiffManager can take the before-image. omp does not wait for it.
+   */
+  constructor(
+    private readonly cwd: string,
+    cols: number,
+    rows: number,
+    private readonly onBeforeWrite?: (absPath: string, alreadyWritten: boolean) => void,
+  ) {
     this.cols = Math.max(20, cols | 0);
     this.rows = Math.max(5, rows | 0);
   }
@@ -91,6 +105,7 @@ export class TspEngine implements vscode.Disposable {
     this.sf = null;
     this.nodes.clear();
     this.focus = null;
+    this.written.clear();
     this._onMessage.fire({ t: 'reset', snap: this.snapshot() });
     const env = { ...getFreshEnv() };
     for (const key of ['TMUX', 'TMUX_PANE', 'STY', 'ZELLIJ', 'TERN_TSP']) delete env[key];
@@ -297,6 +312,7 @@ export class TspEngine implements vscode.Disposable {
         if (this.nodes.has(node.id)) this.remove(node.id);
         this.addTree(node, parent);
         insertChild(this.nodes.get(parent)!.c, node.id, before);
+        this.watchWrites(node);
         return;
       }
       case 'set': {
@@ -306,6 +322,7 @@ export class TspEngine implements vscode.Disposable {
           if (value === null) delete n.p[key];
           else n.p[key] = value;
         }
+        if (n.k === 'tool') this.checkWrite(id);
         return;
       }
       case 'del':
@@ -345,6 +362,51 @@ export class TspEngine implements vscode.Disposable {
     }
   }
 
+  /** Every tool (or diff under a tool) in a newly added subtree. */
+  private watchWrites(node: RawNode): void {
+    if (node.k === 'tool') this.checkWrite(node.id);
+    else if (node.k === 'diff') {
+      const parent = this.nodes.get(node.id)?.parent;
+      if (parent && this.nodes.get(parent)?.k === 'tool') this.checkWrite(parent);
+    }
+    for (const child of node.c ?? []) this.watchWrites(child);
+  }
+
+  /**
+   * An edit/write card names its file in `target` (targetKind path, relative to
+   * the cwd, maybe with `:line`) once it is running, in `href` once done, and
+   * in each diff child's `path` (one per file of a multi-file edit).
+   */
+  private checkWrite(id: string): void {
+    const n = this.nodes.get(id);
+    if (!n || n.k !== 'tool' || !this.onBeforeWrite) return;
+    const p = n.p;
+    if (!WRITE_TOOLS.has(String(p.name ?? '')) && !WRITE_ROLES.test(String(p.role ?? ''))) return;
+    // Only a running card has not written yet; href and diff paths come with the
+    // result, when the file already holds the new content.
+    const done = p.status !== 'running';
+    const found: string[] = [];
+    if (typeof p.href === 'string' && p.href.startsWith('file:')) {
+      try { found.push(vscode.Uri.parse(p.href).fsPath); } catch { /* not a file URI */ }
+    }
+    if (p.targetKind === 'path' && typeof p.target === 'string' && p.target && p.target !== '…'
+      && (p.status === 'running' || p.status === 'done')) {
+      found.push(p.target.replace(/:\d+(?:-\d+)?$/, ''));
+    }
+    for (const cid of n.c) {
+      const child = this.nodes.get(cid);
+      if (child?.k === 'diff' && typeof child.p.path === 'string' && child.p.path) found.push(child.p.path);
+    }
+    const call = String(p.key ?? id);
+    for (const raw of found) {
+      const abs = path.resolve(this.cwd, raw);
+      const mark = call + '\0' + abs;
+      if (this.written.has(mark)) continue;
+      this.written.add(mark);
+      try { this.onBeforeWrite(abs, done); } catch (err) { console.warn('[omp2] onBeforeWrite failed', err); }
+    }
+  }
+
   private addTree(node: RawNode, parent: string): void {
     this.nodes.set(node.id, { k: node.k, p: { ...(node.p ?? {}) }, c: (node.c ?? []).map((c) => c.id), parent });
     for (const child of node.c ?? []) this.addTree(child, node.id);
@@ -374,6 +436,10 @@ export class TspEngine implements vscode.Disposable {
     this.pty = undefined;
   }
 }
+
+/** omp tools that write files (`edit` covers multi-file hashline patches). */
+const WRITE_TOOLS = new Set(['edit', 'write']);
+const WRITE_ROLES = /^omp\.tool\.(edit|write)$/;
 
 function insertChild(list: string[], id: string, before: string | null): void {
   const at = before == null ? -1 : list.indexOf(before);

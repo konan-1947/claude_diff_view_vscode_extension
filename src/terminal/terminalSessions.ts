@@ -79,6 +79,8 @@ type SessionRecord = TerminalRecord | ClaudeRecord | Omp2Record;
 export class TerminalSessionStore implements vscode.Disposable {
   private readonly sessions = new Map<string, SessionRecord>();
   private nextSessionNum = 0;
+  /** OMP tabs: called with each file an edit/write tool call is about to change (DiffManager before-image). */
+  ompBeforeWrite: ((absPath: string, alreadyWritten: boolean) => void) | undefined;
   activeId: string | undefined;
   /** Split layout of the tab groups, as last reported by a terminal webview. */
   layout: LayoutNode | undefined;
@@ -177,7 +179,7 @@ export class TerminalSessionStore implements vscode.Disposable {
   /** Opens an OMP2 tab: omp's TUI in a PTY that speaks TSP. */
   createOmp2(cols: number, rows: number): string {
     const id = this.nextId();
-    const engine = new TspEngine(sessionCwd(), cols, rows);
+    const engine = new TspEngine(sessionCwd(), cols, rows, (absPath, written) => this.ompBeforeWrite?.(absPath, written));
     const rec: Omp2Record = {
       id,
       kind: 'omp2',

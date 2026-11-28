@@ -162,7 +162,13 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .tsp-toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--tsp-dock-h, 80px) + 10px); z-index: 8; max-width: min(560px, calc(100% - 24px)); display: flex; gap: 6px; align-items: center; padding: 6px 12px; border-radius: 6px; background: var(--vscode-notifications-background, var(--vscode-editorWidget-background)); color: var(--vscode-notifications-foreground, inherit); border: 1px solid var(--vscode-notifications-border, var(--vscode-widget-border, rgba(128,128,128,.3))); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0,0,0,.3)); }
 .tsp-toast.tone-error { border-color: var(--vscode-inputValidation-errorBorder, #be1100); }
 .tsp-toast.tone-warning { border-color: var(--vscode-inputValidation-warningBorder, #b89500); }
-.tsp-tool-head .meta { font-size: 11px; opacity: .75; }.tsp-unknown { border-left: 2px dashed rgba(128,128,128,.4); padding-left: 6px; }
+.tsp-tool-head .meta { font-size: 11px; opacity: .75; }.tsp-rows { margin: 0; white-space: pre; overflow-x: auto; font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 12px); }
+.tsp-shell .sh-cmd { color: var(--vscode-terminal-ansiYellow, #e5e510); }
+.tsp-shell .sh-str { color: var(--vscode-terminal-ansiGreen, #0dbc79); }
+.tsp-shell .sh-op, .tsp-shell .sh-punct { opacity: .7; }
+.tsp-shell .sh-var { color: var(--vscode-terminal-ansiCyan, #11a8cd); }
+.tsp-shell .sh-flag { color: var(--vscode-terminal-ansiBlue, #2472c8); }
+.tsp-unknown { border-left: 2px dashed rgba(128,128,128,.4); padding-left: 6px; }
 /* span styles */
 .ts-strong { font-weight: 700; } .ts-em { font-style: italic; } .ts-dim { opacity: .55; } .ts-muted { opacity: .7; }
 .ts-mono, .ts-path { font-family: var(--vscode-editor-font-family, monospace); }

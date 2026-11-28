@@ -222,6 +222,15 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   // Shells outlive the webviews showing them: the side bar view is disposed when
   // hidden by its `when` clause, and Agent mode swaps in a panel of its own.
   const terminalSessions = new TerminalSessionStore();
+  // OMP tabs: omp does not wait for this before writing, so take the watcher's
+  // baseline (synchronous) rather than reading the disk, which may already hold
+  // the new content. Once the file is written, only a known baseline is a
+  // before-image; otherwise the watcher's own detection handles the write.
+  terminalSessions.ompBeforeWrite = (filePath, alreadyWritten) => {
+    const baseline = workspaceWatcher.baselineOf(filePath);
+    if (alreadyWritten && baseline === undefined) return;
+    void diffManager.snapshotBefore(filePath, baseline);
+  };
   // Claude UI tabs (uic chat app): one backend shared by the side bar view and the
   // Agent mode panel. Give every file Claude is about to write a baseline, so the
   // diff that opens afterwards compares against the state before the edit.
