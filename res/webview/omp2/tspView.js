@@ -1271,6 +1271,11 @@
       try { keys.focus({ preventScroll: true }); } catch (_) {}
     }
 
+    // The host turns this into the ai-cli-diff-view.ompFocused context key, so the
+    // extension's own Alt+H / Alt+L give way to omp's (Alt+H hides a question).
+    keys.addEventListener('focus', () => { if (opts.onFocus) opts.onFocus(true); });
+    keys.addEventListener('blur', () => { if (opts.onFocus) opts.onFocus(false); });
+
     function setExited(code, onRestart) {
       exited = true;
       notice.hidden = false;

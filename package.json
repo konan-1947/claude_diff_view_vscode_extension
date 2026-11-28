@@ -262,12 +262,12 @@
       {
         "command": "ai-cli-diff-view.prevFile",
         "key": "alt+h",
-        "when": "ai-cli-diff-view.hasPendingDiff"
+        "when": "ai-cli-diff-view.hasPendingDiff && !ai-cli-diff-view.ompFocused"
       },
       {
         "command": "ai-cli-diff-view.nextFile",
         "key": "alt+l",
-        "when": "ai-cli-diff-view.hasPendingDiff"
+        "when": "ai-cli-diff-view.hasPendingDiff && !ai-cli-diff-view.ompFocused"
       }
     ]
   },

@@ -697,6 +697,9 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
         case 'closeSession':
           this.sessions.close(msg.id);
           return;
+        case 'ompFocus':
+          void vscode.commands.executeCommand('setContext', 'ai-cli-diff-view.ompFocused', !!msg.focused);
+          return;
         case 'omp2Image':
           if (typeof msg.id === 'string' && typeof msg.data === 'string') {
             this.sessions.attachOmpImage(msg.id, String(msg.mime || ''), msg.data);

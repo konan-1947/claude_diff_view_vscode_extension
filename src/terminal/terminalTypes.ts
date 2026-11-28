@@ -166,6 +166,8 @@ export type IncomingMessage =
   | { type: 'tspEvent'; id: string; event: Record<string, unknown> }
   /** OMP tab `id`: an image pasted or dropped in the webview (base64); omp attaches it from a file path. */
   | { type: 'omp2Image'; id: string; mime: string; data: string }
+  /** The keyboard focus entered or left an OMP tab (context key ai-cli-diff-view.ompFocused). */
+  | { type: 'ompFocus'; focused: boolean }
   | { type: 'getSettings' }
   | { type: 'updateSettings'; settings: TerminalSettingsPayload }
   | { type: 'installFont'; primary: string }

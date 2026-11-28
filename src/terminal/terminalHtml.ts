@@ -2320,6 +2320,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
             onInput: (data) => vscode.postMessage({ type: 'input', id, data }),
             onEvent: (event) => vscode.postMessage({ type: 'tspEvent', id, event }),
             onImage: (mime, data) => vscode.postMessage({ type: 'omp2Image', id, mime, data }),
+            onFocus: (focused) => vscode.postMessage({ type: 'ompFocus', focused }),
           });
           host.appendChild(view.el);
           const label = title || 'OMP2';
