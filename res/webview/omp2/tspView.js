@@ -103,6 +103,8 @@
     const blobs = new Map();
     let exited = false;
     let stick = true;
+    // Toasts stay in omp's document after their ttl: the terminal hides them. id -> first seen (ms).
+    const toastSeen = new Map();
 
     const send = (data) => { if (!exited) opts.onInput(data); };
     const event = (ev) => { if (!exited) opts.onEvent(ev); };
@@ -642,6 +644,16 @@
           el.appendChild(box);
           return { el, box };
         }
+        case 'toast': {
+          const el = h('div', 'tsp-toast');
+          if (p.icon) el.appendChild(icon(p.icon));
+          el.appendChild(spans(p.spans || p.text || p.label));
+          if (!toastSeen.has(n.id)) toastSeen.set(n.id, Date.now());
+          const left = (Number(p.ttl) || 4000) - (Date.now() - toastSeen.get(n.id));
+          if (left <= 0) el.style.display = 'none';
+          else setTimeout(() => { el.style.display = 'none'; }, left);
+          return { el };
+        }
         case 'picker':
           return renderPicker(n);
         case 'prefs':
@@ -689,11 +701,12 @@
       const el = h('div', 'tsp-tool frame-' + (p.frame || 'card') + ' st-' + (p.status || ''));
       const head = h('div', 'tsp-tool-head');
       head.appendChild(statusGlyph(p.status));
-      head.appendChild(h('span', 'title', String(p.title || p.name || 'Tool')));
+      head.appendChild(spans(p.title || p.name || 'Tool', 'title'));
+      for (const b of Array.isArray(p.badges) ? p.badges : []) head.appendChild(h('span', 'tsp-badge', plainText(b.text || b.label || b)));
       const target = p.command && p.command !== '…' ? p.command : p.target;
       if (target && target !== '…') head.appendChild(h('span', 'target', plainText(target)));
       if (p.intent && p.intent !== target) head.appendChild(h('span', 'intent', String(p.intent)));
-      // took is in ms
+      for (const m of Array.isArray(p.meta) ? p.meta : []) head.appendChild(h('span', 'meta', plainText(m)));      // took is in ms
       if (p.took) head.appendChild(h('span', 'ts-dim', Number(p.took) < 1000 ? Math.round(Number(p.took)) + 'ms' : fmtElapsed(Number(p.took))));
       el.appendChild(head);
       const box = h('div', 'tsp-tool-body');
@@ -984,6 +997,8 @@
       for (const [bid, b] of Object.entries(snap.blobs || {})) blobs.set(bid, b);
       for (const [nid, raw] of Object.entries(snap.nodes || {})) {
         nodes.set(nid, { id: nid, k: raw.k, p: Object.assign({}, raw.p), c: raw.c.slice(), parent: raw.parent, el: null, box: null });
+        // A restored toast was already shown before the webview was rebuilt.
+        if (raw.k === 'toast' && !toastSeen.has(nid)) toastSeen.set(nid, 0);
       }
       focusId = snap.focus || null;
       for (const region of ['main', 'dock', 'layer']) {

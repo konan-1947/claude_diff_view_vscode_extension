@@ -23,13 +23,15 @@ const ESC = '\x1b';
 const ST = ESC + '\\';
 /** Tern version announced in the env and the hello reply (omp only checks the protocol version). */
 const TERN_VERSION = '0.9.36';
-/** Every node kind of TSP v1: omp falls back to rows for a kind the hello reply lacks. */
-const KINDS = ['col', 'row', 'card', 'section', 'rule', 'spacer', 'text', 'md', 'code', 'diff', 'ansi', 'math',
-  'image', 'media', 'kv', 'stats', 'table', 'tree', 'json', 'badge', 'kbd', 'icon', 'spinner', 'shimmer', 'elapsed', 'progress',
+/**
+ * The node kinds tspView.js draws. omp falls back to rows for a kind the hello reply lacks, so
+ * announce only these: a kind announced but not drawn would show as a bare text block. Keep this
+ * list in step with render() in res/webview/omp2/tspView.js.
+ */
+const KINDS = ['col', 'row', 'card', 'section', 'rule', 'spacer', 'text', 'md', 'code', 'diff', 'ansi',
+  'image', 'kv', 'stats', 'table', 'badge', 'kbd', 'icon', 'spinner', 'shimmer', 'elapsed', 'progress',
   'rate', 'list', 'item', 'tabs', 'editor', 'input', 'button', 'status', 'seg', 'overlay', 'toast', 'rows', 'picker', 'prefs',
-  'tool', 'checklist', 'agent', 'chart', 'meter', 'block', 'effort', 'select', 'switch', 'slider', 'field', 'otp',
-  'buttons', 'avatar', 'avatars', 'breadcrumb', 'pager', 'empty', 'skeleton', 'calendar', 'date', 'menu', 'menubar',
-  'nav', 'split', 'scroll', 'carousel', 'message', 'attachment', 'trace', 'stacktrace', 'suggestions', 'questions', 'el'];
+  'tool', 'checklist', 'agent', 'chart', 'meter', 'block', 'effort', 'scroll', 'message'];
 const FEATURES = ['blobs', 'settle', 'adopt', 'dock', 'reduce-motion', 'aside', 'scroll', 'styles', 'flow', 'font'];
 const CELL = { w: 8, h: 17 };
 /** Longest APC string kept while waiting for its terminator (Tern's own limit). */
