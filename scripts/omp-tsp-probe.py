@@ -18,7 +18,7 @@ Without --steps it reads the same objects (a JSON list) from <out>/cmd.txt, as
 often as it appears, until a {"quit": true} step.
 At the end it prints the kinds omp used that are not in KINDS and any rows fallback.
 """
-import os, pty, sys, json, re, time, select, signal, fcntl, termios, struct, argparse, subprocess
+import os, pty, sys, json, re, time, select, signal, fcntl, termios, struct, argparse, subprocess, base64, hashlib
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--out', required=True)
@@ -45,7 +45,7 @@ if pid == 0:
     os.chdir(WORK)
     os.execvpe('omp', ['omp', '--no-session'] + args.omp_args, env)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
-buf = b''; nodes = {}; sf = None; focus = None
+buf = b''; nodes = {}; sf = None; focus = None; blobs = {}
 kindlog = {}   # kind -> first props sample
 evlog = open(D + '/ops.jsonl', 'w')
 def send(verb, body):
@@ -110,11 +110,18 @@ def pump(secs):
             apc = buf[s+2:e].decode('utf-8','replace'); buf = buf[e+2:]
             if not apc.startswith('tsp;'): continue
             m = apc[4:]; verb = m[0]; rest = m[2:]
+            params = {}
             while True:
                 pm = re.match(r'^([A-Za-z0-9_-]+)=([!-:<-~]*);', rest)
                 if not pm: break
+                params[pm.group(1)] = pm.group(2)
                 rest = rest[pm.end():]
-            if verb == 'b': continue
+            if verb == 'b':
+                try:
+                    raw = base64.b64decode(rest)
+                    blobs[hashlib.sha256(raw).hexdigest()] = {'mime': params.get('mime', ''), 'data': rest}
+                except Exception: pass
+                continue
             try: body = json.loads(rest)
             except Exception: continue
             if verb == 'q' and body.get('q') == 'hello':
@@ -139,6 +146,11 @@ def run(c):
     if 'sleep' in c:
         t = time.time() + c['sleep']
         while time.time() < t: pump(0.2); time.sleep(0.02)
+    if c.get('snap'):
+        # The engine's snapshot() shape, for a tspView.js preview (scripts/omp-tsp-preview.js)
+        snap = {'sf': sf, 'focus': focus, 'blobs': blobs,
+                'nodes': {i: {'k': n['k'], 'p': n['p'], 'c': n['c'], 'parent': n['parent']} for i, n in nodes.items()}}
+        json.dump(snap, open(D + '/snap-' + c['snap'] + '.json', 'w'), ensure_ascii=False)
     if c.get('dump'):
         out = []
         for r in roots(): tree(r, 0, out)
@@ -152,7 +164,7 @@ def finish():
     print('rows fallback:', 'yes' if 'rows' in kindlog else 'none')
     os.kill(pid, signal.SIGKILL)
     sys.exit(0)
-pump(6)
+run({'sleep': 6})
 if args.steps:
     for c in json.load(open(args.steps)) + [{'quit': True}]:
         if run(c): finish()

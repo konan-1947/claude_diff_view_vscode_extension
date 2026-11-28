@@ -2155,6 +2155,11 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         if (window.ClaudeFrame && window.ClaudeFrame.setAppearance) {
           window.ClaudeFrame.setAppearance(resolveClaudeAppearance(s.claudeUi));
         }
+        // OMP tabs follow the same Claude UI appearance (fonts, colours, spacing, zoom).
+        if (window.TspView && window.ClaudeFrame && window.ClaudeFrame.appearanceCss) {
+          const a = resolveClaudeAppearance(s.claudeUi);
+          window.TspView.setAppearance(a, a ? window.ClaudeFrame.appearanceCss(a, '.tsp-root') : '');
+        }
         const theme = resolveTheme(s);
         applyChromeColors(s, theme);
         document.documentElement.style.setProperty('--term-bg', theme.background);

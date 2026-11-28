@@ -1,4 +1,4 @@
-/* OMP2 (experimental): omp's TUI drawn from TSP (tspView.js). Follows the VS Code theme. */
+/* OMP tabs: omp's TUI drawn from TSP (tspView.js), styled like the Claude UI chat. Follows the VS Code theme. */
 .term-pane.omp2 { background: var(--vscode-sideBar-background); }
 .tsp-root {
   position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -162,7 +162,8 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .tsp-toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--tsp-dock-h, 80px) + 10px); z-index: 8; max-width: min(560px, calc(100% - 24px)); display: flex; gap: 6px; align-items: center; padding: 6px 12px; border-radius: 6px; background: var(--vscode-notifications-background, var(--vscode-editorWidget-background)); color: var(--vscode-notifications-foreground, inherit); border: 1px solid var(--vscode-notifications-border, var(--vscode-widget-border, rgba(128,128,128,.3))); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0,0,0,.3)); }
 .tsp-toast.tone-error { border-color: var(--vscode-inputValidation-errorBorder, #be1100); }
 .tsp-toast.tone-warning { border-color: var(--vscode-inputValidation-warningBorder, #b89500); }
-.tsp-tool-head .meta { font-size: 11px; opacity: .75; }.tsp-rows { margin: 0; white-space: pre; overflow-x: auto; font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 12px); }
+.tsp-tool-head .meta { font-size: 11px; opacity: .75; }
+.tsp-rows { margin: 0; white-space: pre; overflow-x: auto; font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 12px); }
 .tsp-shell .sh-cmd { color: var(--vscode-terminal-ansiYellow, #e5e510); }
 .tsp-shell .sh-str { color: var(--vscode-terminal-ansiGreen, #0dbc79); }
 .tsp-shell .sh-op, .tsp-shell .sh-punct { opacity: .7; }
@@ -176,3 +177,169 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .ts-error { color: var(--vscode-errorForeground); } .ts-warning { color: var(--vscode-editorWarning-foreground); }
 .tone-accent { color: var(--vscode-textLink-foreground); } .tone-error { color: var(--vscode-errorForeground); } .tone-success { color: var(--vscode-testing-iconPassed, #3fb950); } .tone-warning { color: var(--vscode-editorWarning-foreground); } .tone-muted { opacity: .7; }
 .tsp-card.tone-user, .tsp-btn.tone-accent, .tsp-btn.tone-error { color: inherit; }
+
+/* ---- uic look: the same tokens and shapes as the Claude UI chat (webview-ui/claude),
+   matched on omp's roles. Settings → Claude UI appearance overrides the variables on
+   .tsp-root (TspView.setAppearance). ---- */
+.tsp-root {
+  --cs-fg: var(--vscode-editor-foreground);
+  --cs-fg-74: color-mix(in srgb, var(--cs-fg) 74%, transparent);
+  --cs-fg-66: color-mix(in srgb, var(--cs-fg) 66%, transparent);
+  --cs-fg-60: color-mix(in srgb, var(--cs-fg) 60%, transparent);
+  --cs-fg-52: color-mix(in srgb, var(--cs-fg) 52%, transparent);
+  --cs-fg-36: color-mix(in srgb, var(--cs-fg) 36%, transparent);
+  --cs-fg-20: color-mix(in srgb, var(--cs-fg) 20%, transparent);
+  --cs-fg-12: color-mix(in srgb, var(--cs-fg) 12%, transparent);
+  --cs-fg-8: color-mix(in srgb, var(--cs-fg) 8%, transparent);
+  --cs-fg-4: color-mix(in srgb, var(--cs-fg) 4%, transparent);
+  --cs-radius-xl: 12px;
+  --cs-radius-lg: 8px;
+  --cs-font-size: 14px;
+  --cs-line-height: 22px;
+  --cs-row-gap: 14px;
+  --cs-edge: 16px;
+  --cs-column-max: 840px;
+  --tsp-pad-x: max(var(--cs-edge), calc((100% - var(--cs-column-max)) / 2 + var(--cs-edge)));
+  background: var(--vscode-sideBar-background);
+  font-size: var(--cs-font-size);
+  line-height: var(--cs-line-height);
+}
+.tsp-main { padding: 12px var(--tsp-pad-x) 8px; gap: var(--cs-row-gap); }
+.tsp-dock { padding: 4px var(--tsp-pad-x) 10px; border-top: 0; gap: 6px; }
+.tsp-pre, .tsp-pre *, .tsp-rows, .tsp-md code { font-size: calc(var(--cs-font-size) - 1px); line-height: 18px; }
+pre.tsp-pre { border-radius: 6px; padding: 6px 10px; }
+.tsp-md pre { border-radius: 6px; }
+
+/* user message: right-aligned bubble; copy / rewind under it, shown on hover */
+.tsp-card[data-role="omp.user"] {
+  align-self: flex-end; max-width: 85%; min-width: 0;
+  padding: 0; border: 0; background: transparent;
+}
+.tsp-card[data-role="omp.user"] > .tsp-card-body { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.tsp-card[data-role="omp.user"] .tsp-md {
+  order: 1; max-width: 100%; box-sizing: border-box; padding: 8px 12px;
+  background: var(--vscode-editor-background); border: 1px solid var(--cs-fg-20); border-radius: var(--cs-radius-xl);
+  transition: border-color var(--cs-duration, 100ms) ease;
+}
+.tsp-card[data-role="omp.user"]:hover .tsp-md { border-color: var(--cs-fg-36); }
+[data-role="omp.user.tools"] { order: 2; opacity: 0; transition: opacity .15s ease; font-size: 12px; color: var(--cs-fg-52); gap: 6px !important; }
+.tsp-card[data-role="omp.user"]:hover [data-role="omp.user.tools"], [data-role="omp.user.tools"]:focus-within { opacity: 1; }
+[data-role="omp.user.tool"] { cursor: pointer; padding: 0 3px; border-radius: 4px; }
+[data-role="omp.user.tool"]:hover { background: var(--cs-fg-8); color: var(--vscode-foreground); }
+
+/* assistant text, thinking, per-turn stats */
+[data-role="omp.assistant"] { gap: 6px !important; }
+.tsp-section[data-role="omp.thinking.live"], .tsp-section[data-role^="omp.thinking"] { color: var(--cs-fg-52); font-size: 13px; }
+.tsp-section[data-role^="omp.thinking"] > .tsp-card-head { font-weight: 400; margin: 0; gap: 6px; }
+[data-role="omp.usage.turn"], [data-role="omp.turn.usage"], [data-role="omp.usage"] { font-size: 12px; line-height: 18px; color: var(--cs-fg-36); }
+[data-role="omp.turn.usage"] .tsp-icon { cursor: pointer; }
+[data-role="omp.usage.turn"] .tsp-rate { opacity: 1; font-size: 12px; }
+
+/* tool cards: Cursor-style rounded card, header row, divider when open */
+.tsp-tool { border-radius: var(--cs-radius-xl); }
+.tsp-tool.frame-card { border: 1px solid var(--cs-fg-12); background: var(--vscode-editor-background); padding: 0; overflow: hidden; }
+.tsp-tool-head { min-height: 30px; padding: 0 8px; gap: 6px; font-size: 13px; line-height: 22px; color: var(--cs-fg-74); }
+.tsp-tool.frame-inline > .tsp-tool-head { min-height: 22px; padding: 0 2px; color: var(--cs-fg-60); }
+.tsp-tool-head.tsp-act:hover { background: var(--cs-fg-4); }
+.tsp-tool-head .title { font-weight: 500; color: var(--vscode-foreground); }
+.tsp-tool.frame-inline > .tsp-tool-head .title { font-weight: 400; color: var(--cs-fg-74); }
+.tsp-tool-head .target { font-family: inherit; font-size: 13px; color: var(--cs-fg-60); }
+.tsp-tool-head .intent { color: var(--cs-fg-36); opacity: 1; font-size: 12px; }
+.tsp-tool-head .ts-dim { font-size: 12px; }
+.tsp-tool-head .chev { opacity: 0; transition: opacity var(--cs-duration, 100ms) ease; }
+.tsp-tool-head:hover .chev { opacity: .6; }
+.tsp-tool.frame-card > .tsp-tool-body { margin: 0; padding: 6px 10px 8px; border-top: 1px solid var(--cs-fg-12); }
+.tsp-tool.frame-inline > .tsp-tool-body { margin: 2px 0 0 18px; }
+.tsp-tool pre.tsp-pre { background: transparent; padding: 2px 0; }
+.tsp-diff pre.tsp-pre { padding: 0; }
+.tsp-diff .d-add, .tsp-diff .d-del, .tsp-diff .d-ctx, .tsp-diff .d-hunk { padding: 0 6px; }
+[data-role="omp.run.foot"] { font-size: 12px; color: var(--cs-fg-36); }
+.tsp-agent { border-left: 2px solid var(--cs-fg-20); }
+
+/* composer: the Claude UI input frame; context meter in the bottom row */
+.tsp-col[data-role="omp.editor"] {
+  flex-direction: row !important; flex-wrap: wrap; align-items: center; column-gap: 8px !important; row-gap: 6px !important;
+  border: 1px solid var(--cs-fg-20); border-radius: var(--cs-radius-xl);
+  padding: 8px 10px 6px;
+  background: color-mix(in srgb, var(--vscode-editor-background) 90%, transparent);
+  cursor: text;
+}
+.tsp-col[data-role="omp.editor"].tone-pending { color: inherit; }
+/* chips and the text line take whole rows; the bar's items join the input's last row
+   (display: contents) so the context meter can sit before the send button, as in the Claude UI */
+[data-role="omp.editor"] > [data-role="omp.composer.chips"] { order: 0; flex: 1 0 100%; }
+[data-role="omp.editor"] > [data-role="omp.composer.line"] { order: 1; flex: 1 0 100%; }
+[data-role="omp.editor"] > [data-role="omp.composer.bar"] { display: contents !important; }
+[data-role="omp.composer.bar"] > * { order: 2; }
+[data-role="omp.editor"] > [data-role="omp.composer.context"] { order: 3; }
+[data-role="omp.composer.bar"] > [data-role="omp.composer.send"], [data-role="omp.composer.bar"] > [data-role="omp.composer.stop"] { order: 4; }
+[data-role="omp.composer.extras"] { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.tsp-col[data-role="omp.editor"] .tsp-focus { outline: none; }
+.tsp-col[data-role="omp.editor"] .tsp-editor {
+  background: transparent; border: 0; padding: 0; border-radius: 0;
+  font-size: var(--cs-font-size); line-height: var(--cs-line-height); min-height: 44px; max-height: 360px; overflow-y: auto;
+  color: var(--vscode-input-foreground);
+}
+.tsp-editor .ph { color: var(--vscode-input-placeholderForeground); opacity: 1; }
+.tsp-decor { border-radius: 4px; padding: 0 2px; background: var(--cs-fg-8); }
+[data-role="omp.composer.chip"] { padding: 4px; border-radius: 6px; border: 1px solid var(--vscode-editorWidget-border, var(--cs-fg-20)); font-size: 12px; }
+[data-role="omp.composer.chip"] .tsp-img { max-width: 48px; max-height: 48px; border-radius: 4px; object-fit: cover; }
+[data-role="omp.composer.bar"] > *, [data-role="omp.editor"] > [data-role="omp.composer.context"] { font-size: 12px; line-height: 20px; color: var(--cs-fg-60); }
+[data-role="omp.composer.model"], [data-role="omp.composer.effort"] { cursor: pointer; padding: 0 4px; border-radius: 4px; white-space: nowrap; min-width: 0; }
+[data-role="omp.composer.model"] { flex-shrink: 1; overflow: hidden; }
+[data-role="omp.composer.model"] .tsp-text { overflow: hidden; text-overflow: ellipsis; }
+[data-role="omp.composer.model"]:hover, [data-role="omp.composer.effort"]:hover { background: var(--cs-fg-8); color: var(--vscode-foreground); }
+[data-role="omp.composer.model"] .ts-accent, [data-role="omp.composer.model"] .ts-statusLineModel { color: inherit; }
+[data-role="omp.composer.extras"] { font-size: 12px; opacity: 1; }
+[data-role="omp.composer.usage"] { font-variant-numeric: tabular-nums; }
+kbd[data-role="omp.composer.send"], .tsp-kbds[data-role="omp.composer.send"] {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 20px; height: 20px; border-radius: 50%; padding: 0; border: 0;
+  background: var(--cs-fg-66); color: var(--vscode-editor-background); cursor: pointer; font-size: 0;
+}
+[data-role="omp.composer.send"]::after { content: '\2191'; font-size: 13px; font-weight: 700; line-height: 1; }
+[data-role="omp.composer.send"] .tsp-kbd { display: none; }
+[data-role="omp.composer.stop"] {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 20px; height: 20px; border-radius: 50%; background: var(--cs-fg-66); color: transparent !important;
+  font-size: 0; cursor: pointer; position: relative;
+}
+[data-role="omp.composer.stop"]::after { content: ''; width: 8px; height: 8px; border-radius: 2px; background: var(--vscode-editor-background); }
+.tsp-meter[data-role="omp.composer.context"] { color: var(--cs-fg-52); cursor: pointer; }
+.tsp-meter[data-role="omp.composer.context"] .bar { width: 36px; }
+
+/* narrow pane (side bar): the facts and the cost leave the input row first, as ButtonArea's labels do */
+.tsp-root { container-type: size; }
+@container (max-width: 480px) {
+  [data-role="omp.composer.extras"], [data-role="omp.composer.usage"] { display: none !important; }
+}
+@container (max-width: 340px) {
+  [data-role="omp.composer.effort"] .tsp-text, .tsp-meter[data-role="omp.composer.context"] .bar { display: none; }
+}
+
+/* working line, queue, HUD: small rows above the input */
+[data-role="omp.working"] { font-size: 12px; line-height: 18px; color: var(--vscode-descriptionForeground); padding-left: 4px; }
+[data-role="omp.working"] .tsp-spin { border-color: var(--app-spinner-foreground, #d97757); border-right-color: transparent; }
+[data-role="omp.working.label"] .ts-accent { color: inherit; font-weight: 500; }
+[data-role="omp.working.stop"] { cursor: pointer; opacity: .8; }
+[data-role="omp.working.stop"]:hover { opacity: 1; }
+[data-role="omp.queue"] { border: 1px solid var(--cs-fg-12); border-radius: var(--cs-radius-lg); padding: 4px 8px; font-size: 12px; background: var(--vscode-editor-background); }
+[data-role="omp.queue.item"] { color: var(--cs-fg-74); }
+[data-role="omp.queue.edit"] { cursor: pointer; opacity: .7; }
+[data-role^="omp.hud"] { font-size: 12px; line-height: 18px; color: var(--cs-fg-60); }
+
+/* agent questions: a framed prompt in place of the input */
+.tsp-col[data-role="omp.editor.ask"] {
+  border: 1px solid var(--cs-fg-20); border-radius: var(--cs-radius-xl); padding: 10px 12px;
+  background: color-mix(in srgb, var(--vscode-editor-background) 90%, transparent);
+}
+[data-role="omp.ask.options"] .tsp-item { border-radius: 6px; padding: 4px 8px; }
+[data-role="omp.actions"] { font-size: 12px; }
+[data-role="omp.actions"] .tsp-btn { border-radius: 6px; padding: 2px 10px; }
+
+/* notices, overlays and pickers share the input's radius */
+[data-role^="omp.notice"] { font-size: 13px; color: var(--cs-fg-74); }
+.tsp-overlay-panel, .pk-sheet, .tsp-prefs { border-radius: var(--cs-radius-xl); border-color: var(--cs-fg-20); }
+.tsp-prefs { border-radius: var(--cs-radius-xl) 0 0 var(--cs-radius-xl); }
+.tsp-toast { border-radius: var(--cs-radius-lg); font-size: 13px; }
+.tsp-card[data-role="omp.welcome"] { border: 0; padding: 4px 0; color: var(--cs-fg-60); }

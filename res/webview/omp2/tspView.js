@@ -199,6 +199,8 @@
       const r = render(n);
       n.el = r.el;
       n.box = r.box || null;
+      n.headBox = r.headBox || null;
+      n.headChild = r.headChild || null;
       n.el.dataset.id = n.id;
       if (n.p.role) n.el.dataset.role = n.p.role;
       if (n.p.hidden) n.el.style.display = 'none';
@@ -213,7 +215,7 @@
           if (!child) continue;
           // Items draw their selection from the list's props: redraw them with it.
           if (n.k === 'list') build(child);
-          n.box.appendChild(ensureEl(child));
+          (n.headBox && cid === n.headChild ? n.headBox : n.box).appendChild(ensureEl(child));
         }
       }
       if (old && old.parentNode) old.parentNode.replaceChild(n.el, old);
@@ -225,6 +227,8 @@
     }
 
     function place(n) {
+      const parent = nodes.get(n.parent);
+      if (parent && parent.headBox && parent.headChild === n.id) { parent.headBox.appendChild(ensureEl(n)); return; }
       const box = containerOf(n.parent);
       if (!box) return;
       const el = ensureEl(n);
@@ -442,10 +446,14 @@
         }
         case 'card': case 'section': case 'message': {
           const el = h('div', 'tsp-' + (n.k === 'section' ? 'section' : 'card'));
+          // head: spans, or the id of a child node drawn as the header (thinking sections).
+          const headChild = typeof p.head === 'string' && n.c.includes(p.head) ? p.head : null;
+          let headBox = null;
           if (p.head) {
             const head = h('div', 'tsp-card-head');
             if (p.icon) head.appendChild(icon(p.icon));
-            head.appendChild(spans(p.head));
+            if (headChild) headBox = head;
+            else head.appendChild(spans(p.head));
             if (p.status) head.appendChild(statusGlyph(p.status));
             if (p.collapsible || n.k === 'section') {
               head.classList.add('tsp-act');
@@ -457,7 +465,7 @@
           flex(box, p, 'column');
           if (p.collapsed) box.style.display = 'none';
           el.appendChild(box);
-          return { el, box };
+          return { el, box, headBox, headChild };
         }
         case 'overlay': {
           const el = h('div', 'tsp-overlay');
@@ -633,9 +641,21 @@
           if (!text && p.placeholder) el.appendChild(spans(p.placeholder, 'ph'));
           const focused = focusId === n.id;
           const cur = Math.max(0, Math.min(text.length, p.cursor ?? text.length));
-          el.appendChild(document.createTextNode(text.slice(0, focused ? cur : text.length)));
-          if (focused) el.appendChild(h('span', 'tsp-caret'));
-          if (focused) el.appendChild(document.createTextNode(text.slice(cur)));
+          // decor: styled ranges ({from, to, s}), e.g. an attached image's " #1 " token.
+          const decor = (Array.isArray(p.decor) ? p.decor : []).filter((d) => d && d.to > d.from).sort((a, b) => a.from - b.from);
+          const cuts = new Set([0, text.length, focused ? cur : 0]);
+          decor.forEach((d) => { cuts.add(Math.max(0, Math.min(text.length, d.from))); cuts.add(Math.max(0, Math.min(text.length, d.to))); });
+          const points = Array.from(cuts).sort((a, b) => a - b);
+          for (let i = 0; i < points.length; i++) {
+            if (focused && points[i] === cur) el.appendChild(h('span', 'tsp-caret'));
+            if (i === points.length - 1) break;
+            const a = points[i], b = points[i + 1];
+            const d = decor.find((x) => x.from <= a && x.to >= b);
+            // Nerd-font glyphs (private use area) need a font this webview does not have.
+            const chunk = d ? text.slice(a, b).replace(/[\u{E000}-\u{F8FF}\u{F0000}-\u{10FFFD}]/gu, '') : text.slice(a, b);
+            if (!d) el.appendChild(document.createTextNode(chunk));
+            else el.appendChild(h('span', 'tsp-decor ' + String(d.s || '').split(/\s+/).filter(Boolean).map((t) => 'ts-' + t).join(' '), chunk));
+          }
           el.addEventListener('click', () => event({ ev: 'focus', id: n.id }));
           return { el };
         }
@@ -1276,5 +1296,23 @@
     };
   }
 
-  window.TspView = { create };
+  /**
+   * Claude UI appearance for every OMP view: `css` sets the --vscode-* / --cs-*
+   * variables on .tsp-root (built by ClaudeFrame.appearanceCss); the font size is
+   * a zoom, as on the Claude UI iframe.
+   */
+  function setAppearance(a, css) {
+    let style = document.getElementById('tsp-appearance');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'tsp-appearance';
+      document.head.appendChild(style);
+    }
+    // A zoomed box resolves its size in unzoomed px, then scales: size it 1/zoom so it still fills the pane.
+    const z = a && a.zoom && a.zoom !== 1 ? Number(a.zoom) : 1;
+    const zoom = z !== 1 ? '.tsp-root { zoom: ' + z + '; right: auto; bottom: auto; width: ' + (100 / z) + '%; height: ' + (100 / z) + '%; }\n' : '';
+    style.textContent = zoom + (css || '');
+  }
+
+  window.TspView = { create, setAppearance };
 }());

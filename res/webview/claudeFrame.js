@@ -125,7 +125,8 @@
     return 'color-mix(in srgb, ' + a + ' ' + pct + '%, ' + b + ')';
   }
 
-  function appearanceCss(a) {
+  /** `scope`: the selector the variables go on (default :root, the iframe's document). */
+  function appearanceCss(a, scope) {
     var vars = {};
     if (a.fontFamily) vars['--vscode-font-family'] = a.fontFamily;
     if (a.codeFontFamily) vars['--vscode-editor-font-family'] = a.codeFontFamily;
@@ -192,6 +193,7 @@
       if (c.orange) vars['--vscode-charts-orange'] = c.orange;
     }
     var body = Object.keys(vars).map(function (n) { return '  ' + n + ': ' + vars[n] + ' !important;'; }).join('\n');
+    if (scope) return scope + ' {\n' + body + '\n}' + (c ? '\n' + scope + ' { background: ' + c.background + ' !important; }' : '');
     return ':root {\n' + body + '\n}' + (c ? '\nhtml, body { background: ' + c.background + ' !important; }' : '');
   }
 
@@ -395,5 +397,5 @@
     return frame;
   }
 
-  window.ClaudeFrame = { create: create, setAppearance: setAppearance };
+  window.ClaudeFrame = { create: create, setAppearance: setAppearance, appearanceCss: appearanceCss };
 })();
