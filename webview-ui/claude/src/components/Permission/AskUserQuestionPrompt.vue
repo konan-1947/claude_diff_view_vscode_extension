@@ -91,7 +91,7 @@ interface Question {
   header?: string
   options: QuestionOption[]
   multiSelect?: boolean
-  /** false: only the listed options (OMP UI `select`), no "Other" row */
+  /** false: only the listed options, no "Other" row */
   allowOther?: boolean
 }
 

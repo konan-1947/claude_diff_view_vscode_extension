@@ -1,13 +1,12 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { commandLine } from '../omp/ompRpcProcess';
-import { findOmpCli } from '../omp/ompCli';
+import { commandLine, findOmpCli } from '../omp/ompCli';
 import { getFreshEnv } from '../terminal/freshEnv';
 import { PtySession } from '../terminal/ptySession';
 
 /**
- * OMP2 (experimental): the real omp TUI, run in a PTY that pretends to be the
+ * OMP tabs: the real omp TUI, run in a PTY that pretends to be the
  * Tern terminal. omp then describes its whole screen over the Tern Surface
  * Protocol (TSP, docs.stencil.so/tern/protocol) instead of painting cells, and
  * res/webview/omp2/tspView.js draws that document as HTML.

@@ -5,7 +5,7 @@ import { getFreshEnv } from './freshEnv';
 type IPtyModule = typeof import('node-pty');
 type IPty = ReturnType<IPtyModule['spawn']>;
 
-/** A program to run instead of the user's shell (OMP2 runs omp itself). */
+/** A program to run instead of the user's shell (OMP tabs run omp itself). */
 export interface PtyCommand {
   file: string;
   /** A string is passed to the process verbatim (Windows cmd.exe quoting). */

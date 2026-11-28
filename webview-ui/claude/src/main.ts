@@ -22,8 +22,6 @@ declare global {
       fork?: boolean;
       /** First message to send once the tab's conversation is open (`/fork <prompt>`) */
       prompt?: string;
-      /** Agent behind this tab: 'claude' (Agent SDK) or 'omp' (omp --mode rpc). Default 'claude'. */
-      backend?: 'claude' | 'omp';
     };
   }
 }

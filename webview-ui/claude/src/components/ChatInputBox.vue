@@ -341,7 +341,6 @@ import { transcriptToMarkdown, exportFileName } from '../utils/exportTranscript'
 import { IMAGE_MEDIA_TYPES, type AttachmentItem } from '../types/attachment'
 import ImageLightbox from './Common/ImageLightbox.vue'
 import type { ModeOption } from '../utils/permissionModes'
-import { isOmp } from '../utils/backend'
 import { Dropdown, DropdownItem } from './Dropdown'
 import { RuntimeKey } from '../composables/runtimeContext'
 import { useCompletionDropdown } from '../composables/useCompletionDropdown'
@@ -403,7 +402,7 @@ const props = withDefaults(defineProps<Props>(), {
   showProgress: true,
   progressPercentage: 48.7,
   contextTooltip: '',
-  placeholder: isOmp ? 'Plan, @ for context, / for commands' : 'Plan, @ for context, / for commands, ! for bash',
+  placeholder: 'Plan, @ for context, / for commands, ! for bash',
   readonly: false,
   showSearch: false,
   selectedModel: 'default',
@@ -504,16 +503,6 @@ const UI_ACTION_COMMANDS: Record<string, (arg: string) => void> = {
   '/checkpoint': () => openRewind(),
 }
 
-// OMP tabs keep only the UI commands that need nothing from the Claude CLI
-const OMP_UI_PANELS = new Set<PanelName>(['resume', 'export', 'help'])
-
-// ... of the action commands, rewind needs only the conversation (no file restore)
-const OMP_UI_ACTION_COMMANDS: Record<string, (arg: string) => void> = {
-  '/rewind': () => openRewind(),
-  '/undo': () => openRewind(),
-  '/checkpoint': () => openRewind(),
-}
-
 /** Argument typed after a UI command (`/resume <name>`, `/export <file>`) */
 const panelArg = ref('')
 
@@ -521,14 +510,14 @@ function openUiPanel(command: string): boolean {
   const match = /^(\/\S+)(?:\s+([\s\S]*))?$/.exec(command.trim())
   const name = match?.[1].toLowerCase() ?? ''
   const arg = (match?.[2] ?? '').trim()
-  const action = isOmp ? OMP_UI_ACTION_COMMANDS[name] : UI_ACTION_COMMANDS[name]
+  const action = UI_ACTION_COMMANDS[name]
   if (action) {
     clearInput()
     action(arg)
     return true
   }
   const panel = UI_PANEL_COMMANDS[name]
-  if (!panel || (isOmp && !OMP_UI_PANELS.has(panel))) return false
+  if (!panel) return false
   clearInput()
   panelArg.value = arg
   if (panel === 'add-dir') {
@@ -561,7 +550,7 @@ function openPickerFor(command: string): boolean {
     emit('commandPanelOpen', 'effort')
     return true
   }
-  const panel = isOmp ? undefined : PANEL_COMMANDS[name]
+  const panel = PANEL_COMMANDS[name]
   if (panel) {
     clearInput()
     activePanel.value = panel
@@ -1145,7 +1134,7 @@ function clearInput() {
 }
 
 /** `!command`: the input runs a shell command (the CLI's bash mode) */
-const bashMode = computed(() => !isOmp && content.value.trimStart().startsWith('!'))
+const bashMode = computed(() => content.value.trimStart().startsWith('!'))
 
 const isSubmitDisabled = computed(() => {
   return !content.value.trim() || isLoading.value
@@ -1420,8 +1409,8 @@ function handleKeydown(event: KeyboardEvent) {
   }
 
   // Ctrl+B while a turn runs, as in the CLI: the foreground tasks go to the
-  // background. Idle (and in OMP tabs, which cannot) VS Code keeps its sidebar toggle.
-  if (plainCtrl && event.key.toLowerCase() === 'b' && props.conversationWorking && !isOmp) {
+  // background. Idle, VS Code keeps its sidebar toggle.
+  if (plainCtrl && event.key.toLowerCase() === 'b' && props.conversationWorking) {
     event.preventDefault()
     emit('background')
     return

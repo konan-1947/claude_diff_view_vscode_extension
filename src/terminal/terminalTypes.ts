@@ -132,11 +132,8 @@ export const DEFAULT_EXCLUSION_SETTINGS: ExclusionSettings = {
 export const MAX_FILE_LINES_CEILING = 200000;
 export const MAX_AUTO_OPEN_DIFFS_CEILING = 1000;
 
-/** `omp2`: omp's own TUI over the Tern Surface Protocol (experimental, src/omp2/tspEngine.ts). */
+/** `omp2`: an OMP tab, omp's own TUI over the Tern Surface Protocol (src/omp2/tspEngine.ts). */
 export type SessionKind = 'terminal' | 'claude' | 'omp2';
-
-/** Agent behind a chat tab (kind 'claude'): the same uic chat app, different host backend. */
-export type ChatBackend = 'claude' | 'omp';
 
 /**
  * Pane layout of the terminal webview (res/webview/paneLayout.js): a split tree whose
@@ -153,7 +150,7 @@ export type IncomingMessage =
   | { type: 'pendingOverlay'; open: boolean }
   | { type: 'openPendingFile'; path: string }
   | { type: 'acceptAllChanges' }
-  | { type: 'createSession'; cols: number; rows: number; agent?: string; kind?: SessionKind; backend?: ChatBackend }
+  | { type: 'createSession'; cols: number; rows: number; agent?: string; kind?: SessionKind }
   | { type: 'turnDone'; id: string; kind: SessionKind }
   | { type: 'requestAgents' }
   | { type: 'closeSession'; id: string }
@@ -162,7 +159,7 @@ export type IncomingMessage =
   | { type: 'restart'; id: string }
   /** A uic protocol message from the Claude UI iframe of tab `id`. */
   | { type: 'claudeUi'; id: string; message: unknown }
-  /** OMP2 tab `id`: a pointer action as a TSP event body ({ ev, id, ... }). */
+  /** OMP tab `id`: a pointer action as a TSP event body ({ ev, id, ... }). */
   | { type: 'tspEvent'; id: string; event: Record<string, unknown> }
   /** OMP tab `id`: an image pasted or dropped in the webview (base64); omp attaches it from a file path. */
   | { type: 'omp2Image'; id: string; mime: string; data: string }
@@ -209,9 +206,7 @@ export interface SessionSnapshot {
   resume?: string;
   /** Chat tab: `resume` is a conversation to open a copy of (`/fork`), not this tab's own. */
   fork?: boolean;
-  /** Chat tab: which agent backend drives it. */
-  backend?: ChatBackend;
-  /** OMP2 tab: its TSP document. */
+  /** OMP tab: its TSP document. */
   tsp?: TspSnapshot;
 }
 

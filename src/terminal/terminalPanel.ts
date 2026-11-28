@@ -85,12 +85,11 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     private readonly context: vscode.ExtensionContext,
     private readonly diffManager: DiffManager,
     private readonly sessions: TerminalSessionStore,
-    private readonly claudeUi?: ClaudeUiBackend,
-    private readonly ompUi?: ClaudeUiBackend
+    private readonly claudeUi?: ClaudeUiBackend
   ) {
     this.sessionSubs = [
-      sessions.onCreated(({ id, title, kind, backend, resume, fork, prompt }) =>
-        this.postSession({ type: 'sessionCreated', id, title, kind, backend, resume, fork, prompt })),
+      sessions.onCreated(({ id, title, kind, resume, fork, prompt }) =>
+        this.postSession({ type: 'sessionCreated', id, title, kind, resume, fork, prompt })),
       sessions.onClosed((id) => this.postSession({ type: 'sessionClosed', id })),
       sessions.onData(({ id, data }) => this.postSession({ type: 'data', id, data })),
       sessions.onExit(({ id, code }) => this.postSession({ type: 'exit', id, code })),
@@ -668,7 +667,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           return;
         case 'createSession': {
           if (msg.kind === 'claude') {
-            this.sessions.createClaude(msg.cols, msg.rows, undefined, msg.backend === 'omp' ? 'omp' : 'claude');
+            this.sessions.createClaude(msg.cols, msg.rows);
             return;
           }
           if (msg.kind === 'omp2') {
@@ -683,7 +682,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
         }
         case 'claudeUi':
           if (typeof msg.id === 'string' && this.sessions.isClaude(msg.id)) {
-            this.chatBackend(msg.id)?.webViews.receive(msg.id, msg.message);
+            this.claudeUi?.webViews.receive(msg.id, msg.message);
           }
           return;
         case 'turnDone':
@@ -1028,24 +1027,15 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
   /** Lets the Claude UI backend reach the iframes of this webview. */
   private attachClaudeUi(webview: vscode.Webview): void {
     this.claudeUiSink?.dispose();
-    const sinks = ([['claude', this.claudeUi], ['omp', this.ompUi]] as const)
-      .filter(([, backend]) => !!backend)
-      .map(([name, backend]) => backend!.webViews.registerSink({
-        webview,
-        post: (tabId, payload) => {
-          // A broadcast (no tab) goes only to this backend's tabs, never across backends
-          const ids = tabId ? [tabId] : this.sessions.claudeIds(name);
-          for (const id of ids) {
-            void webview.postMessage({ type: 'claudeUi', id, payload });
-          }
-        },
-      }));
-    this.claudeUiSink = vscode.Disposable.from(...sinks);
-  }
-
-  /** Backend of chat tab `id` (Claude UI or OMP UI). */
-  private chatBackend(id: string): ClaudeUiBackend | undefined {
-    return this.sessions.backendOf(id) === 'omp' ? this.ompUi : this.claudeUi;
+    this.claudeUiSink = this.claudeUi?.webViews.registerSink({
+      webview,
+      post: (tabId, payload) => {
+        const ids = tabId ? [tabId] : this.sessions.claudeIds();
+        for (const id of ids) {
+          void webview.postMessage({ type: 'claudeUi', id, payload });
+        }
+      },
+    });
   }
 
   /**
@@ -1056,7 +1046,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     this.claudeUiSink?.dispose();
     this.claudeUiSink = undefined;
     for (const id of this.sessions.claudeIds()) {
-      this.chatBackend(id)?.webViews.releaseTab(id);
+      this.claudeUi?.webViews.releaseTab(id);
     }
   }
 

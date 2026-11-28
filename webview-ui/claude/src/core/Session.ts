@@ -5,7 +5,6 @@ import type { ColdResumeQuota, GetConfigOptionsResponse, McpServerInfo, ModelOpt
 import type { SessionSummary } from './types';
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import { processAndAttachMessage /*, mergeConsecutiveReadMessages */ } from '../utils/messageUtils';
-import { isOmp } from '../utils/backend';
 import { LiveActivity } from './LiveActivity';
 import { Message as MessageModel } from '../models/Message';
 import { ContentBlockWrapper } from '../models/ContentBlockWrapper';
@@ -1071,7 +1070,7 @@ export class Session {
         }
         void this.refreshContextUsage();
         void this.refreshAppliedEffort();
-        if (event.uic_code_mode === true && !isOmp) {
+        if (event.uic_code_mode === true) {
           this.showCodeModeNotice();
         }
       } else if (event.subtype === 'compact_boundary') {

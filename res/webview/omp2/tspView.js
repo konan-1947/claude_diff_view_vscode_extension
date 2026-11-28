@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  // OMP2 (experimental): draws omp's TUI from the Tern Surface Protocol document the
+  // OMP tabs: draws omp's TUI from the Tern Surface Protocol document the
   // host keeps (src/omp2/tspEngine.ts). The program owns all state: keys go to its PTY
   // as bytes, pointer actions go back as TSP events, and every change arrives as ops.
   // Regions: main (the transcript, scrolls), dock (composer and HUD, pinned at the

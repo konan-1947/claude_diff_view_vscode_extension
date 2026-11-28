@@ -20,8 +20,7 @@
     >
       <!-- Empty chat: the space above the centered input, holding the logo at its bottom -->
       <div v-if="messages.length === 0" class="empty-top">
-        <OmpLogo v-if="isOmp" :version="cliVersion" />
-        <ClaudeCodeLogo v-else :version="cliVersion" />
+        <ClaudeCodeLogo :version="cliVersion" />
       </div>
       <!-- Steps folded (Ctrl+O, not the default); over the transcript so nothing moves -->
       <div v-if="!transcriptDetail" class="detail-badge">Steps folded&nbsp;&nbsp;Ctrl+O to show</div>
@@ -211,7 +210,6 @@
   import SessionConflictPrompt from '../components/SessionConflictPrompt.vue';
   import ColdResumePrompt from '../components/ColdResumePrompt.vue';
 import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
-import OmpLogo from '../components/OmpLogo.vue';
   import type { ColdResumeInfo } from '../core/Session';
   import type { Message } from '../models/Message';
   import { RestoreCheckpointKey } from '../composables/runtimeContext';
@@ -227,7 +225,6 @@ import OmpLogo from '../components/OmpLogo.vue';
   import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
   import { useModelCatalog } from '../composables/useModelCatalog';
   import { availableModes, nextMode } from '../utils/permissionModes';
-  import { isOmp } from '../utils/backend';
 
   const runtime = inject(RuntimeKey);
   if (!runtime) throw new Error('[ChatPage] runtime not provided');
@@ -781,7 +778,7 @@ import OmpLogo from '../components/OmpLogo.vue';
       return;
     }
     // Slash commands (/clear, /compact...) are the answer, not a message to price
-    if (!isOmp && !trimmed.startsWith('/')) {
+    if (!trimmed.startsWith('/')) {
       checkingCold = true;
       let cold: ColdResumeInfo | undefined;
       try {
@@ -964,7 +961,6 @@ import OmpLogo from '../components/OmpLogo.vue';
 
   // permissionMode.toggle: cycle through the modes on offer, in the CLI's order
   const togglePermissionMode = () => {
-    if (isOmp) return;
     const s = session.value;
     if (!s) return;
     const cur = (s.permissionMode.value as string) ?? 'default';

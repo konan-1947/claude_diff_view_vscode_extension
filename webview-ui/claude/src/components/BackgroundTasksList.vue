@@ -63,8 +63,7 @@
             @click="selected = index; showTask(task.taskId)"
           >
             <span class="bg-pointer">{{ index === selected ? '›' : '' }}</span>
-            <OmpMark v-if="task.isAgent && isOmp" class="bg-kind bg-agent-icon bg-omp-icon" />
-            <img v-else-if="task.isAgent" :src="agentIcon" class="bg-kind bg-agent-icon" alt="" aria-hidden="true" />
+            <img v-if="task.isAgent" :src="agentIcon" class="bg-kind bg-agent-icon" alt="" aria-hidden="true" />
             <span v-else class="codicon codicon-terminal bg-kind"></span>
             <span class="bg-desc">{{ task.description || task.taskId }}</span>
             <span v-if="task.stats" class="bg-stats">{{ task.stats }}</span>
@@ -123,8 +122,6 @@ import SubagentDetail from './Messages/SubagentDetail.vue';
 import BackgroundShellDetail, { type BackgroundShell } from './BackgroundShellDetail.vue';
 import { subagentCalls, subagentStatus } from '../utils/subagentCalls';
 import agentIcon from '../../../../media/icons/view-diff.png';
-import OmpMark from './OmpMark.vue';
-import { isOmp } from '../utils/backend';
 import type { BackgroundTask, TaskInfo } from '../core/LiveActivity';
 import { formatDuration, formatTokenCount, isTaskFinished } from '../core/LiveActivity';
 
@@ -567,10 +564,6 @@ async function kill(taskId: string) {
   height: 12px;
   width: auto;
   opacity: 1;
-}
-/* OMP tabs: omp's own mark (108×100) in place of the agent icon */
-.bg-omp-icon {
-  width: 13px;
 }
 
 .bg-desc {

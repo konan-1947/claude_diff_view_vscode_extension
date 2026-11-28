@@ -44,7 +44,6 @@
 import { computed } from 'vue';
 import ToolMessageWrapper from './common/ToolMessageWrapper.vue';
 import ToolError from './common/ToolError.vue';
-import { isOmp } from '../../../../utils/backend';
 import { useLiveActivity } from '../../../../composables/useLiveActivity';
 
 interface Props {
@@ -72,9 +71,9 @@ const runInBackground = computed(() => {
 const activity = useLiveActivity();
 
 // Still running in the foreground of the live turn: Ctrl+B in the input can
-// background it, as the CLI's hint says (omp cannot)
+// background it, as the CLI's hint says
 const canBackground = computed(
-  () => !isOmp && !runInBackground.value && !props.toolResult && activity.busy.value
+  () => !runInBackground.value && !props.toolResult && activity.busy.value
 );
 
 const outputContent = computed(() => {

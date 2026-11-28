@@ -154,7 +154,7 @@
         "ai-cli-diff-view.ompCliPath": {
           "type": "string",
           "default": "",
-          "description": "Full path to the `omp` (oh-my-pi) executable used by the OMP UI tabs. Leave empty to use the `omp` found on PATH or in ~/.local/bin, ~/.bun/bin."
+          "description": "Full path to the `omp` (oh-my-pi) executable run by the OMP UI tabs (omp's own TUI, drawn in the panel). Leave empty to use the `omp` found on PATH or in ~/.local/bin, ~/.bun/bin."
         },
         "ai-cli-diff-view.claudeAllowBypassPermissions": {
           "type": "boolean",

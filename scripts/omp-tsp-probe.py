@@ -131,7 +131,7 @@ def pump(secs):
                 for op in body.get('ops', []):
                     try: apply(op)
                     except Exception: pass
-                evlog.write(json.dumps(body.get('ops', []))[:4000] + '\n')
+                evlog.write(json.dumps(body.get('ops', [])) + '\n')
                 if 'sf' in body: send('e', {'ev':'ack','sf':body['sf'],'s':body.get('s')})
 def tree(i, depth=0, out=None):
     n = nodes.get(i)

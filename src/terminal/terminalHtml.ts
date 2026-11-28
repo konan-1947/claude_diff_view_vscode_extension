@@ -2015,7 +2015,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         else if (pendingResize.size && !resizeTimer) resizeTimer = setTimeout(flushResize, 100);
       }
 
-      // OMP2 tabs have no cell grid; omp still wants a size (wrapping of its ANSI output).
+      // OMP tabs have no cell grid; omp still wants a size (wrapping of its ANSI output).
       function reportOmp2Size(s) {
         const cols = Math.max(20, Math.floor(s.host.clientWidth / 8));
         const rows = Math.max(5, Math.floor(s.host.clientHeight / 17));
@@ -2275,7 +2275,8 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       }
       function sessionIconHtml(sess) {
         if (!sess) return ICON_TERMINAL;
-        if (sess.kind === 'claude') return sess.backend === 'omp' ? ICON_OMP : ICON_CLAWD;
+        if (sess.kind === 'claude') return ICON_CLAWD;
+        if (sess.kind === 'omp2') return ICON_OMP;
         return terminalRunsClaude(sess) ? ICON_CLAWD : ICON_TERMINAL;
       }
       function updateTabIcon(sess) {
@@ -2308,9 +2309,9 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
 
       let focusOnSessionCreated = false;
 
-      function onSessionCreated(id, title, restoring, kind, resume, backend, fork, prompt) {
+      function onSessionCreated(id, title, restoring, kind, resume, fork, prompt) {
         if (kind === 'omp2') {
-          // OMP2 (experimental): omp's own TUI drawn from TSP (res/webview/omp2/tspView.js).
+          // OMP tab: omp's own TUI drawn from TSP (res/webview/omp2/tspView.js).
           const host = document.createElement('div');
           host.className = 'term-pane claude omp2';
           host.dataset.id = id;
@@ -2323,7 +2324,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
             onFocus: (focused) => vscode.postMessage({ type: 'ompFocus', focused }),
           });
           host.appendChild(view.el);
-          const label = title || 'OMP2';
+          const label = title || 'OMP';
           const tab = buildTabDom(id, label, ICON_OMP);
           // view stands in for a Claude UI frame (focus, dispose, post) in the shared tab code.
           sessions.set(id, {
@@ -2339,7 +2340,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           return;
         }
         if (kind === 'claude') {
-          const isOmp = backend === 'omp';
           const host = document.createElement('div');
           host.className = 'term-pane claude';
           host.dataset.id = id;
@@ -2351,14 +2351,13 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
             resume,
             fork,
             prompt,
-            backend: isOmp ? 'omp' : 'claude',
             onMessage: (message) => vscode.postMessage({ type: 'claudeUi', id, message }),
           });
           host.appendChild(claude.el);
-          const label = title || (isOmp ? 'OMP (experimental)' : 'Claude Code');
-          const tab = buildTabDom(id, label, isOmp ? ICON_OMP : ICON_CLAWD);
+          const label = title || 'Claude Code';
+          const tab = buildTabDom(id, label, ICON_CLAWD);
           sessions.set(id, {
-            id, kind: 'claude', backend: isOmp ? 'omp' : 'claude', claude, host, tab, exited: false,
+            id, kind: 'claude', claude, host, tab, exited: false,
             defaultTitle: label, shownTitle: label, rawTitle: '',
           });
           // A restored tab is placed by onRestoreSessions with the rest.
@@ -2496,7 +2495,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         const written = [];
         for (const snap of list) {
           if (sessions.has(snap.id)) continue;
-          onSessionCreated(snap.id, snap.title, true, snap.kind, snap.resume, snap.backend, snap.fork);
+          onSessionCreated(snap.id, snap.title, true, snap.kind, snap.resume, snap.fork);
           const s = sessions.get(snap.id);
           if (s.omp2) {
             s.omp2.reset(snap.tsp || null);
@@ -2562,15 +2561,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         vscode.postMessage({ type: 'createSession', kind: 'terminal', cols, rows, agent });
       }
 
-      function startOmpUI() {
-        const sess = sessions.get(activeId);
-        const cols = sess && sess.term ? sess.term.cols : 80;
-        const rows = sess && sess.term ? sess.term.rows : 24;
-        focusOnSessionCreated = true;
-        vscode.postMessage({ type: 'createSession', kind: 'claude', backend: 'omp', cols, rows });
-      }
-
-      function startOmp2() {
+      function startOmp() {
         const sess = sessions.get(activeId);
         const cols = sess && sess.term ? sess.term.cols : 100;
         const rows = sess && sess.term ? sess.term.rows : 30;
@@ -2624,8 +2615,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         agentMenu.textContent = '';
         addMenuItem(agentMenu, ICON_TERMINAL, 'Terminal', '', false, () => startSession());
         addMenuItem(agentMenu, ICON_CLAWD, 'Claude UI', '', false, () => startClaudeUI());
-        addMenuItem(agentMenu, ICON_OMP, 'OMP UI (experimental)', '', false, () => startOmpUI());
-        addMenuItem(agentMenu, ICON_OMP, 'OMP2 (experimental)', '', false, () => startOmp2());
+        addMenuItem(agentMenu, ICON_OMP, 'OMP UI', '', false, () => startOmp());
         if (agentList.length === 0) return;
         const sep = document.createElement('div');
         sep.className = 'agent-menu-sep';
@@ -2913,7 +2903,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         const msg = e.data;
         if (!msg) return;
         if (msg.type === 'sessionCreated') {
-          onSessionCreated(msg.id, msg.title, false, msg.kind, msg.resume, msg.backend, msg.fork, msg.prompt);
+          onSessionCreated(msg.id, msg.title, false, msg.kind, msg.resume, msg.fork, msg.prompt);
         } else if (msg.type === 'agentAvailability') {
           agentList = msg.agents || [];
           // The menu may already be open (it opens first, availability arrives async).

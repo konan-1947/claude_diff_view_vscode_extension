@@ -7,12 +7,11 @@ import { Terminal as HeadlessTerminal } from '@xterm/headless';
 import { SerializeAddon } from '@xterm/addon-serialize';
 import { PtySession } from './ptySession';
 import { TspEngine, TspMessage } from '../omp2/tspEngine';
-import { ChatBackend, LayoutNode, SessionKind, SessionSnapshot } from './terminalTypes';
+import { LayoutNode, SessionKind, SessionSnapshot } from './terminalTypes';
 
 const SCROLLBACK_LINES = 3000;
 const CLAUDE_TITLE_FALLBACK = 'Claude Code';
-const CHAT_TITLE_FALLBACK: Record<ChatBackend, string> = { claude: CLAUDE_TITLE_FALLBACK, omp: 'OMP (experimental)' };
-const OMP2_TITLE = 'OMP2';
+const OMP_TITLE = 'OMP';
 
 interface BaseRecord {
   id: string;
@@ -42,7 +41,6 @@ interface TerminalRecord extends BaseRecord {
  */
 interface ClaudeRecord extends BaseRecord {
   kind: 'claude';
-  backend: ChatBackend;
   sessionId?: string;
   /**
    * `/fork`: the conversation this tab opened a copy of. Until the copy reports
@@ -60,7 +58,7 @@ export interface ChatTabStart {
   initialPrompt?: string;
 }
 
-/** OMP2 (experimental): the omp TUI over the Tern Surface Protocol, drawn by tspView.js. */
+/** OMP tabs: the omp TUI over the Tern Surface Protocol, drawn by tspView.js. */
 interface Omp2Record extends BaseRecord {
   kind: 'omp2';
   engine: TspEngine;
@@ -88,7 +86,7 @@ export class TerminalSessionStore implements vscode.Disposable {
   layout: LayoutNode | undefined;
 
   private readonly _onCreated = new vscode.EventEmitter<{
-    id: string; title: string; kind: SessionKind; backend?: ChatBackend;
+    id: string; title: string; kind: SessionKind;
     /** Chat tab: conversation to open, a copy of it when `fork` */
     resume?: string; fork?: boolean; prompt?: string;
   }>();
@@ -103,7 +101,7 @@ export class TerminalSessionStore implements vscode.Disposable {
   readonly onError = this._onError.event;
   private readonly _onTitle = new vscode.EventEmitter<{ id: string; title: string }>();
   readonly onTitle = this._onTitle.event;
-  /** OMP2 tab: a TSP message for its webview view (src/omp2/tspEngine.ts) */
+  /** OMP tab: a TSP message for its webview view (src/omp2/tspEngine.ts) */
   private readonly _onTsp = new vscode.EventEmitter<{ id: string; msg: TspMessage }>();
   readonly onTsp = this._onTsp.event;
   /** A tab should come to the front (a Claude UI tab asked for another one) */
@@ -151,14 +149,13 @@ export class TerminalSessionStore implements vscode.Disposable {
     return id;
   }
 
-  /** Opens a chat tab (Claude UI or OMP UI); `sessionId` reopens that conversation. */
-  createClaude(cols: number, rows: number, sessionId?: string, backend: ChatBackend = 'claude', start: ChatTabStart = {}): string {
+  /** Opens a Claude UI tab; `sessionId` reopens that conversation. */
+  createClaude(cols: number, rows: number, sessionId?: string, start: ChatTabStart = {}): string {
     const id = this.nextId();
     const rec: ClaudeRecord = {
       id,
       kind: 'claude',
-      backend,
-      title: CHAT_TITLE_FALLBACK[backend],
+      title: CLAUDE_TITLE_FALLBACK,
       rawTitle: '',
       exited: false,
       exitCode: 0,
@@ -170,7 +167,7 @@ export class TerminalSessionStore implements vscode.Disposable {
     this.sessions.set(id, rec);
     this.activeId = id;
     this._onCreated.fire({
-      id, title: rec.title, kind: rec.kind, backend,
+      id, title: rec.title, kind: rec.kind,
       resume: rec.sessionId ?? rec.forkOf,
       fork: !rec.sessionId && !!rec.forkOf,
       prompt: start.initialPrompt || undefined,
@@ -178,7 +175,7 @@ export class TerminalSessionStore implements vscode.Disposable {
     return id;
   }
 
-  /** Opens an OMP2 tab: omp's TUI in a PTY that speaks TSP. */
+  /** Opens an OMP tab: omp's TUI in a PTY that speaks TSP. */
   createOmp2(cols: number, rows: number): string {
     const id = this.nextId();
     const engine = new TspEngine(sessionCwd(), cols, rows, (absPath, written) => this.ompBeforeWrite?.(absPath, written));
@@ -187,7 +184,7 @@ export class TerminalSessionStore implements vscode.Disposable {
       kind: 'omp2',
       engine,
       subs: [],
-      title: OMP2_TITLE,
+      title: OMP_TITLE,
       rawTitle: '',
       exited: false,
       exitCode: 0,
@@ -199,7 +196,7 @@ export class TerminalSessionStore implements vscode.Disposable {
       engine.onTitle((title) => {
         rec.rawTitle = title;
         // Kept on the record so a rebuilt webview shows it again (snapshot()).
-        rec.title = title.trim() ? `${OMP2_TITLE}: ${title.trim()}` : OMP2_TITLE;
+        rec.title = title.trim() ? `${OMP_TITLE}: ${title.trim()}` : OMP_TITLE;
         this._onTitle.fire({ id, title: rec.title });
       }),
       engine.onExit((code) => {
@@ -239,7 +236,7 @@ export class TerminalSessionStore implements vscode.Disposable {
     rec.engine.write('\x1b[200~' + file + '\x1b[201~');
   }
 
-  /** OMP2 tab: a pointer action (TSP event) from its webview */
+  /** OMP tab: a pointer action (TSP event) from its webview */
   sendTspEvent(id: string, event: Record<string, unknown>): void {
     const rec = this.sessions.get(id);
     if (rec?.kind === 'omp2') rec.engine.sendEvent(event);
@@ -312,16 +309,11 @@ export class TerminalSessionStore implements vscode.Disposable {
 
   // ---- Claude UI tabs --------------------------------------------------
 
-  /** Chat tab ids, optionally only those of one backend. */
-  claudeIds(backend?: ChatBackend): string[] {
+  /** Claude UI tab ids. */
+  claudeIds(): string[] {
     return [...this.sessions.values()]
-      .filter((rec) => rec.kind === 'claude' && (!backend || rec.backend === backend))
+      .filter((rec) => rec.kind === 'claude')
       .map((rec) => rec.id);
-  }
-
-  /** Backend of a chat tab; undefined for terminals and unknown ids. */
-  backendOf(id: string): ChatBackend | undefined {
-    return this.claudeRecord(id)?.backend;
   }
 
   isClaude(id: string): boolean {
@@ -330,7 +322,7 @@ export class TerminalSessionStore implements vscode.Disposable {
 
   setClaudeTitle(id: string, title: string): void {
     const rec = this.claudeRecord(id);
-    const next = title.trim() || (rec ? CHAT_TITLE_FALLBACK[rec.backend] : CLAUDE_TITLE_FALLBACK);
+    const next = title.trim() || CLAUDE_TITLE_FALLBACK;
     if (!rec || rec.title === next) {
       return;
     }
@@ -339,9 +331,9 @@ export class TerminalSessionStore implements vscode.Disposable {
   }
 
   /** Another Claude UI tab (not `exceptId`) on this conversation, with its title */
-  claudeTabForSession(sessionId: string, exceptId?: string, backend?: ChatBackend): { tabId: string; title: string } | undefined {
+  claudeTabForSession(sessionId: string, exceptId?: string): { tabId: string; title: string } | undefined {
     for (const rec of this.sessions.values()) {
-      if (rec.kind === 'claude' && rec.id !== exceptId && rec.sessionId === sessionId && (!backend || rec.backend === backend)) {
+      if (rec.kind === 'claude' && rec.id !== exceptId && rec.sessionId === sessionId) {
         return { tabId: rec.id, title: rec.title };
       }
     }
@@ -388,7 +380,6 @@ export class TerminalSessionStore implements vscode.Disposable {
         exitCode: rec.exitCode,
         resume: rec.kind === 'claude' ? rec.sessionId ?? rec.forkOf : undefined,
         fork: rec.kind === 'claude' && !rec.sessionId && !!rec.forkOf,
-        backend: rec.kind === 'claude' ? rec.backend : undefined,
         tsp: rec.kind === 'omp2' ? rec.engine.snapshot() : undefined,
       }));
   }
