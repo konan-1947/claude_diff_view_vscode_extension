@@ -177,6 +177,7 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .tsp-link:hover { color: var(--vscode-textLink-foreground); text-decoration-color: currentColor; }
 .tsp-ghost { color: var(--vscode-input-placeholderForeground); opacity: .8; }
 .tsp-elapsed-done { font-size: 11px; opacity: .7; font-variant-numeric: tabular-nums; }
+.tsp-agent-now { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-top: 2px; } .tsp-agent-now .name { font-weight: 500; }
 .tsp-agent-stats { font-size: 12px; color: var(--cs-fg-52, inherit); white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tsp-agent-head { flex-wrap: wrap; } .tsp-agent-head .chev { margin-left: auto; opacity: .6; }
 .tsp-badge.sub { background: var(--cs-fg-12, rgba(128,128,128,.2)); color: inherit; }
@@ -438,6 +439,7 @@ kbd[data-role="omp.composer.send"], .tsp-kbds[data-role="omp.composer.send"] {
 [data-role^="omp.hud"] { font-size: 12px; line-height: 18px; color: var(--cs-fg-60); }
 
 /* agent questions: a framed prompt in place of the input */
+.tsp-col[data-role="omp.ask.card"],
 .tsp-col[data-role="omp.editor.ask"] {
   border: 1px solid var(--cs-fg-20); border-radius: var(--cs-radius-xl); padding: 10px 12px;
   background: color-mix(in srgb, var(--vscode-editor-background) 90%, transparent);

@@ -1029,6 +1029,14 @@
           if (p.hovercard && p.hovercard.p) el.title = plainText(p.hovercard.p.text || p.hovercard.p.spans || '');
           el.appendChild(head);
           if (p.task) el.appendChild(h('div', 'tsp-agent-task', String(p.task)));
+          // tool: what the subagent is running right now ({name, intent, age})
+          if (p.tool && p.tool.name) {
+            const now = h('div', 'tsp-agent-now');
+            now.appendChild(h('span', 'tsp-spin'));
+            now.appendChild(h('span', 'name', String(p.tool.name)));
+            if (p.tool.intent) now.appendChild(h('span', 'ts-dim', plainText(p.tool.intent)));
+            el.appendChild(now);
+          }
           const box = h('div', 'tsp-col');
           if (p.collapsible) {
             head.classList.add('tsp-act');
@@ -1179,7 +1187,10 @@
       const p = n.p;
       const el = h('div', 'tsp-tool frame-' + (p.frame || 'card') + ' st-' + (p.status || ''));
       const head = h('div', 'tsp-tool-head');
-      head.appendChild(statusGlyph(p.status));
+      const glyph = statusGlyph(p.status);
+      // exit: the command's exit code (the run's foot shows it too); here as the glyph's tooltip
+      if (p.exit != null) glyph.title = 'exit ' + p.exit;
+      head.appendChild(glyph);
       head.appendChild(spans(p.title || p.name || 'Tool', 'title'));
       for (const b of Array.isArray(p.badges) ? p.badges : []) head.appendChild(h('span', 'tsp-badge', plainText(b.text || b.label || b)));
       const target = p.command && p.command !== '…' ? p.command : p.target;
