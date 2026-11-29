@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { commandLine, findOmpCli } from '../omp/ompCli';
+import { findOmpSessionId } from './ompSessionFile';
 import { getFreshEnv } from '../terminal/freshEnv';
 import { PtySession } from '../terminal/ptySession';
 
@@ -79,6 +80,13 @@ export class TspEngine implements vscode.Disposable {
   private readonly _onError = new vscode.EventEmitter<string>();
   readonly onError = this._onError.event;
 
+  /** omp session this tab is in (`omp --resume` on the next start), once known. */
+  sessionId: string | undefined;
+  private sessionTimer: NodeJS.Timeout | undefined;
+  private readonly _onSessionId = new vscode.EventEmitter<string>();
+  /** Fires when the tab's omp session id is found or changes (/resume, /new). */
+  readonly onSessionId = this._onSessionId.event;
+
   /** Paths already passed to onBeforeWrite, per tool call ("<call>\0<path>"). */
   private written = new Set<string>();
 
@@ -92,7 +100,9 @@ export class TspEngine implements vscode.Disposable {
     cols: number,
     rows: number,
     private readonly onBeforeWrite?: (absPath: string, alreadyWritten: boolean) => void,
+    resume?: string,
   ) {
+    this.sessionId = resume || undefined;
     this.cols = Math.max(20, cols | 0);
     this.rows = Math.max(5, rows | 0);
   }
@@ -116,7 +126,8 @@ export class TspEngine implements vscode.Disposable {
       // Speak TSP even where omp's own checks would keep the classic renderer.
       PI_TUI_NATIVE: '1',
     });
-    const cmd = commandLine(findOmpCli(), []);
+    // A known session (restored tab, restart after exit) opens again where it was
+    const cmd = commandLine(findOmpCli(), this.sessionId ? ['--resume', this.sessionId] : []);
     const pty = new PtySession();
     this.pty = pty;
     this.subs.push(
@@ -160,6 +171,8 @@ export class TspEngine implements vscode.Disposable {
 
   dispose(): void {
     this.stopPty();
+    if (this.sessionTimer) clearTimeout(this.sessionTimer);
+    this._onSessionId.dispose();
     this._onMessage.dispose();
     this._onTitle.dispose();
     this._onState.dispose();
@@ -207,7 +220,37 @@ export class TspEngine implements vscode.Disposable {
     const title = /\x1b\][02];([^\x07\x1b]*)(?:\x07|\x1b\\)/.exec(text);
     if (title) this._onTitle.fire(title[1]);
     const state = /\x1b\]7501;state=([a-z]+)/.exec(text);
-    if (state) this._onState.fire(state[1]);
+    if (state) {
+      this._onState.fire(state[1]);
+      if (state[1] !== 'working') this.scheduleSessionCheck();
+    }
+  }
+
+  /** After a turn (or a user message), look up which session file omp is writing. */
+  private scheduleSessionCheck(): void {
+    if (this.sessionTimer) clearTimeout(this.sessionTimer);
+    this.sessionTimer = setTimeout(() => {
+      this.sessionTimer = undefined;
+      void this.checkSession();
+    }, 1500);
+  }
+
+  private async checkSession(): Promise<void> {
+    // the newest user message in the transcript (Map keeps insertion order)
+    let text = '';
+    for (const n of this.nodes.values()) {
+      if (n.p.role !== 'omp.user') continue;
+      for (const cid of n.c) {
+        const child = this.nodes.get(cid);
+        if (child && child.k === 'md' && typeof child.p.text === 'string') text = child.p.text;
+      }
+    }
+    if (!text) return;
+    const id = await findOmpSessionId(this.cwd, text);
+    if (id && id !== this.sessionId) {
+      this.sessionId = id;
+      this._onSessionId.fire(id);
+    }
   }
 
   private onTsp(message: string): void {
@@ -312,6 +355,8 @@ export class TspEngine implements vscode.Disposable {
         this.addTree(node, parent);
         insertChild(this.nodes.get(parent)!.c, node.id, before);
         this.watchWrites(node);
+        // a sent message or a finished turn: the session file has new lines
+        if (node.p?.role === 'omp.user' || node.p?.role === 'omp.turn.usage') this.scheduleSessionCheck();
         return;
       }
       case 'set': {

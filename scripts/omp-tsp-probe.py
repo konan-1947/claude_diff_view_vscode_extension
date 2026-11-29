@@ -24,6 +24,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--out', required=True)
 ap.add_argument('--cwd')
 ap.add_argument('--steps')
+ap.add_argument('--keep-session', action='store_true', help='let omp save the session (default: --no-session)')
 ap.add_argument('--report', action='store_true', help='at the end, list kind.prop pairs omp sent that tspView.js never reads')
 ap.add_argument('omp_args', nargs='*')
 args = ap.parse_args()
@@ -44,7 +45,7 @@ env.update(TERM='xterm-256color', COLORTERM='truecolor', TERM_PROGRAM='tern', TE
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(WORK)
-    os.execvpe('omp', ['omp', '--no-session'] + args.omp_args, env)
+    os.execvpe('omp', ['omp'] + ([] if args.keep_session else ['--no-session']) + args.omp_args, env)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
 buf = b''; nodes = {}; sf = None; focus = None; blobs = {}
 kindlog = {}   # kind -> first props sample

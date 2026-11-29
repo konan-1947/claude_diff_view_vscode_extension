@@ -230,6 +230,8 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     if (alreadyWritten && baseline === undefined) return;
     void diffManager.snapshotBefore(filePath, baseline);
   };
+  // Chat tabs (Claude UI, OMP) of the previous window come back with their conversations
+  terminalSessions.restoreChats(context.workspaceState);
   // Claude UI tabs (uic chat app): one backend shared by the side bar view and the
   // Agent mode panel. Give every file Claude is about to write a baseline, so the
   // diff that opens afterwards compares against the state before the edit.

@@ -520,7 +520,46 @@
       if (actions.dblclick) {
         n.el.addEventListener('dblclick', (e) => { e.stopPropagation(); runAction(n, actions.dblclick, e); });
       }
+      // hold: the actions omp offers on a long press ([{id, label, icon}]), here on right-click
+      if (Array.isArray(actions.hold) && actions.hold.length) {
+        n.el.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          showHoldMenu(n, actions.hold, e.clientX, e.clientY);
+        });
+      }
     }
+
+    let holdMenu = null;
+    function closeHoldMenu() { if (holdMenu) { holdMenu.remove(); holdMenu = null; } }
+    function showHoldMenu(n, items, x, y) {
+      closeHoldMenu();
+      const list = h('div', 'tsp-menu-list tsp-hold-menu');
+      for (const it of items) {
+        if (!it || !it.id) continue;
+        const row = h('div', 'tsp-menu-item' + (it.disabled ? ' off' : ''));
+        const line = h('span', 'lbl');
+        if (it.icon) line.appendChild(icon(it.icon));
+        line.appendChild(spans(it.label || it.id));
+        row.appendChild(line);
+        if (!it.disabled) row.addEventListener('click', (e) => { e.stopPropagation(); closeHoldMenu(); runAction(n, it.id, e); });
+        list.appendChild(row);
+      }
+      const r = root.getBoundingClientRect();
+      list.style.left = Math.max(4, x - r.left) + 'px';
+      list.style.top = Math.max(4, y - r.top) + 'px';
+      list.style.bottom = 'auto';
+      root.appendChild(list);
+      holdMenu = list;
+      // keep it inside the view
+      requestAnimationFrame(() => {
+        const b = list.getBoundingClientRect();
+        if (b.right > r.right) list.style.left = Math.max(4, r.width - b.width - 4) + 'px';
+        if (b.bottom > r.bottom) list.style.top = Math.max(4, r.height - b.height - 4) + 'px';
+      });
+    }
+    document.addEventListener('mousedown', (e) => { if (holdMenu && !holdMenu.contains(e.target)) closeHoldMenu(); });
+    document.addEventListener('keydown', (e) => { if (holdMenu && e.key === 'Escape') { e.stopPropagation(); closeHoldMenu(); } }, true);
 
     /** omp key names ("escape", "enter", "alt") as shown on keys */
     function keyLabel(k) {

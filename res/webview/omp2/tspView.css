@@ -271,6 +271,8 @@ mark.pk-hit { background: transparent; color: var(--vscode-textLink-foreground);
 .tsp-menu-item .det { font-size: 11.5px; opacity: .65; }
 .tsp-menu-item:hover, .tsp-menu-item.sel { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
 .tsp-menu-item.off { opacity: .45; cursor: default; }
+.tsp-hold-menu { position: absolute; z-index: 20; min-width: 180px; }
+.tsp-hold-menu .lbl { display: inline-flex; gap: 6px; align-items: center; }
 .tsp-menu-group { font-size: 11px; opacity: .6; padding: 6px 8px 2px; }
 .tsp-col[data-role="omp.editor.ask.approval"] { border: 1px solid var(--cs-fg-20); border-radius: var(--cs-radius-xl, 12px); padding: 10px 12px; background: color-mix(in srgb, var(--vscode-editor-background) 90%, transparent); }
 [data-role="omp.approval.title"] { font-weight: 600; }

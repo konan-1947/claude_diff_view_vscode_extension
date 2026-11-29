@@ -83,7 +83,18 @@ export class TerminalSessionStore implements vscode.Disposable {
   ompBeforeWrite: ((absPath: string, alreadyWritten: boolean) => void) | undefined;
   activeId: string | undefined;
   /** Split layout of the tab groups, as last reported by a terminal webview. */
-  layout: LayoutNode | undefined;
+  get layout(): LayoutNode | undefined { return this._layout; }
+  set layout(next: LayoutNode | undefined) {
+    this._layout = next;
+    this.schedulePersist();
+  }
+  private _layout: LayoutNode | undefined;
+
+  // ---- chat tabs across window reloads -------------------------------------
+  // Shells cannot come back, but a chat tab is only a conversation id: Claude UI
+  // tabs resume their Agent SDK session, OMP tabs run `omp --resume <id>`.
+  private memento: vscode.Memento | undefined;
+  private persistTimer: NodeJS.Timeout | undefined;
 
   private readonly _onCreated = new vscode.EventEmitter<{
     id: string; title: string; kind: SessionKind;
@@ -172,6 +183,7 @@ export class TerminalSessionStore implements vscode.Disposable {
       fork: !rec.sessionId && !!rec.forkOf,
       prompt: start.initialPrompt || undefined,
     });
+    this.schedulePersist();
     return id;
   }
 
@@ -186,16 +198,16 @@ export class TerminalSessionStore implements vscode.Disposable {
   }
 
   /** Opens an OMP tab: omp's TUI in a PTY that speaks TSP. */
-  createOmp2(cols: number, rows: number): string {
+  createOmp2(cols: number, rows: number, start: { resume?: string; title?: string } = {}): string {
     const id = this.nextId();
     this.cleanOmpImages();
-    const engine = new TspEngine(sessionCwd(), cols, rows, (absPath, written) => this.ompBeforeWrite?.(absPath, written));
+    const engine = new TspEngine(sessionCwd(), cols, rows, (absPath, written) => this.ompBeforeWrite?.(absPath, written), start.resume);
     const rec: Omp2Record = {
       id,
       kind: 'omp2',
       engine,
       subs: [],
-      title: OMP_TITLE,
+      title: start.title || OMP_TITLE,
       rawTitle: '',
       exited: false,
       exitCode: 0,
@@ -204,11 +216,13 @@ export class TerminalSessionStore implements vscode.Disposable {
     };
     rec.subs.push(
       engine.onMessage((msg) => this._onTsp.fire({ id, msg })),
+      engine.onSessionId(() => this.schedulePersist()),
       engine.onTitle((title) => {
         rec.rawTitle = title;
         // Kept on the record so a rebuilt webview shows it again (snapshot()).
         rec.title = title.trim() ? `${OMP_TITLE}: ${title.trim()}` : OMP_TITLE;
         this._onTitle.fire({ id, title: rec.title });
+        this.schedulePersist();
       }),
       engine.onExit((code) => {
         rec.exited = true;
@@ -221,6 +235,7 @@ export class TerminalSessionStore implements vscode.Disposable {
     this.activeId = id;
     this._onCreated.fire({ id, title: rec.title, kind: rec.kind });
     engine.start();
+    this.schedulePersist();
     return id;
   }
 
@@ -282,6 +297,7 @@ export class TerminalSessionStore implements vscode.Disposable {
       this.activeId = undefined;
     }
     this._onClosed.fire(id);
+    if (rec.kind !== 'terminal') this.schedulePersist();
     if (this.sessions.size === 0) {
       this.create(80, 24);
     }
@@ -356,6 +372,7 @@ export class TerminalSessionStore implements vscode.Disposable {
     }
     rec.title = next;
     this._onTitle.fire({ id, title: next });
+    this.schedulePersist();
   }
 
   /** Another Claude UI tab (not `exceptId`) on this conversation, with its title */
@@ -380,7 +397,59 @@ export class TerminalSessionStore implements vscode.Disposable {
     const rec = this.claudeRecord(id);
     if (rec) {
       rec.sessionId = sessionId;
+      this.schedulePersist();
     }
+  }
+
+  /**
+   * Restores the chat tabs saved in `memento` (workspaceState) by an earlier
+   * window, then keeps saving them. Call once, before any webview asks for the
+   * sessions. Terminal tabs are not saved (a shell cannot come back).
+   */
+  restoreChats(memento: vscode.Memento): void {
+    this.memento = memento;
+    const saved = memento.get<PersistedChats>(PERSIST_KEY);
+    if (!saved || saved.v !== 1 || !Array.isArray(saved.tabs) || !saved.tabs.length) return;
+    // The window opens with a terminal, as it does without saved tabs
+    if (this.sessions.size === 0) this.create(80, 24);
+    const ids = new Map<string, string>();
+    for (const tab of saved.tabs) {
+      if (!tab || typeof tab.id !== 'string') continue;
+      let id: string;
+      if (tab.kind === 'claude') {
+        id = this.createClaude(80, 24, tab.sessionId, { forkOf: tab.forkOf });
+        if (tab.title) this.setClaudeTitle(id, tab.title);
+      } else if (tab.kind === 'omp2') {
+        id = this.createOmp2(100, 30, { resume: tab.ompSessionId, title: tab.title });
+      } else {
+        continue;
+      }
+      ids.set(tab.id, id);
+    }
+    if (saved.layout) this._layout = remapLayout(saved.layout, ids);
+    if (saved.activeId && ids.has(saved.activeId)) this.activeId = ids.get(saved.activeId);
+    this.schedulePersist();
+  }
+
+  private schedulePersist(): void {
+    if (!this.memento) return;
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = undefined;
+      this.persistNow();
+    }, 300);
+  }
+
+  /** Writes the chat tabs now (also on dispose, so the last change is kept). */
+  persistNow(): void {
+    if (!this.memento) return;
+    const tabs: PersistedTab[] = [];
+    for (const rec of this.sessions.values()) {
+      if (rec.kind === 'claude') tabs.push({ id: rec.id, kind: 'claude', title: rec.title, sessionId: rec.sessionId, forkOf: rec.forkOf });
+      else if (rec.kind === 'omp2') tabs.push({ id: rec.id, kind: 'omp2', title: rec.title, ompSessionId: rec.engine.sessionId });
+    }
+    const state: PersistedChats = { v: 1, tabs, layout: this._layout, activeId: this.activeId };
+    void this.memento.update(PERSIST_KEY, tabs.length ? state : undefined);
   }
 
   /**
@@ -413,6 +482,9 @@ export class TerminalSessionStore implements vscode.Disposable {
   }
 
   dispose(): void {
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistNow();
+    this.memento = undefined;
     for (const rec of this.sessions.values()) {
       this.disposeRecord(rec);
     }
@@ -476,6 +548,39 @@ export class TerminalSessionStore implements vscode.Disposable {
     try { rec.titleSub.dispose(); } catch { /* ignore */ }
     try { rec.mirror.dispose(); } catch { /* ignore */ }
   }
+}
+
+/** workspaceState key of the chat tabs kept across window reloads */
+const PERSIST_KEY = 'ai-cli-diff-view.chatTabs';
+
+type PersistedTab =
+  | { id: string; kind: 'claude'; title: string; sessionId?: string; forkOf?: string }
+  | { id: string; kind: 'omp2'; title: string; ompSessionId?: string };
+
+interface PersistedChats {
+  v: 1;
+  tabs: PersistedTab[];
+  layout?: LayoutNode;
+  activeId?: string;
+}
+
+/** A saved layout with the old tab ids replaced by the restored ones (unknown ids dropped). */
+function remapLayout(node: LayoutNode, ids: Map<string, string>): LayoutNode | undefined {
+  if (node.type === 'group') {
+    const tabs = node.tabs.map((t) => ids.get(t)).filter((t): t is string => !!t);
+    if (!tabs.length) return undefined;
+    const active = node.active && ids.get(node.active) ? ids.get(node.active)! : tabs[0];
+    return { type: 'group', tabs, active, focused: node.focused };
+  }
+  const kids: LayoutNode[] = [];
+  const sizes: number[] = [];
+  node.children.forEach((child, i) => {
+    const next = remapLayout(child, ids);
+    if (next) { kids.push(next); sizes.push(node.sizes[i] ?? 1); }
+  });
+  if (!kids.length) return undefined;
+  if (kids.length === 1) return kids[0];
+  return { type: 'split', dir: node.dir, sizes, children: kids };
 }
 
 export function sessionCwd(): string {
