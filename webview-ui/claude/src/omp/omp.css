@@ -1,0 +1,114 @@
+/* OMP2 UI: styles shared by every node component (span tokens, tones, keys, links). */
+.omp-page {
+  --cs-fg-4: color-mix(in srgb, var(--cs-fg) 4%, transparent);
+}
+
+/* span style tokens (omp's theme names) */
+.omp-page .ts-strong { font-weight: 600; }
+.omp-page .ts-em { font-style: italic; }
+.omp-page .ts-dim { color: var(--cs-fg-52); }
+.omp-page .ts-muted { color: var(--cs-fg-60); }
+.omp-page .ts-mono, .omp-page .ts-path { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.93em; }
+.omp-page .ts-accent { color: var(--vscode-textLink-foreground); }
+.omp-page .ts-success { color: var(--vscode-testing-iconPassed, #3fb950); }
+.omp-page .ts-error { color: var(--vscode-errorForeground); }
+.omp-page .ts-warning { color: var(--vscode-editorWarning-foreground); }
+.omp-page .ts-statusLineGitDirty { color: var(--vscode-editorWarning-foreground); }
+.omp-page .ts-statusLineUntracked { color: var(--cs-fg-52); }
+
+/* tones */
+.omp-page .tone-accent { color: var(--vscode-textLink-foreground); }
+.omp-page .tone-error { color: var(--vscode-errorForeground); }
+.omp-page .tone-success { color: var(--vscode-testing-iconPassed, #3fb950); }
+.omp-page .tone-warning { color: var(--vscode-editorWarning-foreground); }
+.omp-page .tone-muted { color: var(--cs-fg-52); }
+.omp-page .tone-info { color: var(--cs-fg-74); }
+/* a user bubble and accent buttons keep the normal text colour */
+.omp-page .tone-user,
+.omp-page .cursor-button.tone-accent,
+.omp-page .cursor-button.tone-error { color: inherit; }
+
+.omp-page .tsp-kbd {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 10.5px;
+  line-height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--cs-fg-20);
+  background: var(--vscode-keybindingLabel-background, var(--cs-fg-8));
+  color: var(--cs-fg-74);
+}
+
+.omp-page .tsp-link {
+  color: var(--vscode-textLink-foreground);
+  cursor: pointer;
+  text-decoration: none;
+}
+.omp-page .tsp-link:hover { text-decoration: underline; }
+
+.omp-page .tsp-act { cursor: pointer; }
+.omp-page .tsp-focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; border-radius: 4px; }
+
+/* small rows of omp's (per-turn usage, notices, HUD) */
+.omp-page [data-role='omp.usage.turn'],
+.omp-page [data-role='omp.turn.usage'],
+.omp-page [data-role='omp.usage'] {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--cs-fg-36);
+  align-items: center;
+}
+.omp-page [data-role='omp.turn.usage'] .omp-icon { font-size: 12px; }
+.omp-page [data-role^='omp.notice'] {
+  font-size: 13px;
+  color: var(--cs-fg-74);
+}
+.omp-page [data-role^='omp.hud'] {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--cs-fg-60);
+}
+/* HUD pills (agents running, downloads, …): the input's button-row buttons */
+.omp-page [data-role='omp.hud'] {
+  padding: 0 2px;
+}
+.omp-page [data-role='omp.hud.pill'] {
+  gap: 2px;
+}
+.omp-page [data-role='omp.hud.seg'] {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: var(--cs-fg-60);
+  transition: background-color var(--cs-duration, 0.1s) ease, color var(--cs-duration, 0.1s) ease;
+}
+.omp-page [data-role='omp.hud.seg'].tsp-act {
+  cursor: pointer;
+}
+.omp-page [data-role='omp.hud.seg']:hover {
+  background: var(--cs-fg-8);
+  color: var(--cs-fg);
+}
+.omp-page [data-role='omp.hud.activity'] {
+  min-height: 22px;
+}
+.omp-page [data-role='omp.run.foot'] {
+  font-size: 12px;
+  color: var(--cs-fg-36);
+}
+
+/* nodes that come in with a short motion (motionKey / transition) */
+.omp-page .tsp-enter { animation: omp-enter 140ms ease-out; }
+@keyframes omp-enter {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .omp-page .tsp-enter { animation: none; }
+  /* spinning icons and blinking carets stand still */
+  .omp-page .codicon-modifier-spin,
+  .omp-page .pk-caret,
+  .omp-page .pf-caret { animation: none !important; }
+}

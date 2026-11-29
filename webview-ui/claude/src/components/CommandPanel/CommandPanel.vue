@@ -40,6 +40,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import './panel.css'
 
 export interface CommandPanelAction {
   label: string
@@ -121,68 +122,6 @@ defineExpose({ focus: () => rootRef.value?.focus() })
   color: var(--cs-fg);
 }
 
-.cp-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 26px;
-}
-
-/* Narrow pane: the title ellipsizes, the actions keep their size */
-.cp-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--cs-fg-66);
-}
-
-.cp-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.cp-action {
-  display: inline-flex;
-  white-space: nowrap;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--cs-fg-74);
-  font: inherit;
-  cursor: pointer;
-  transition: background-color var(--cs-duration) ease;
-}
-
-.cp-action:hover {
-  background: var(--cs-fg-8);
-}
-
-.cp-action.active {
-  background: var(--cs-fg-8);
-  color: var(--cs-fg);
-}
-
-.cp-action.primary {
-  background: var(--cs-fg-14);
-  color: var(--cs-fg);
-}
-
-.cp-action.primary:hover {
-  background: var(--cs-fg-20);
-}
-
-.cp-kbd {
-  color: var(--cs-fg-36);
-  font-size: 11px;
-}
-
 .cp-body {
   flex: 1;
   display: flex;
@@ -193,34 +132,5 @@ defineExpose({ focus: () => rootRef.value?.focus() })
 
 .cp-body.top {
   justify-content: flex-start;
-}
-
-/* Bottom row, where the input's button row sits */
-.cp-subtitle {
-  margin-left: 10px;
-  color: var(--cs-fg-36);
-}
-
-/* One line where it fits; in a narrow pane whole entries wrap onto more
-   lines (never a single entry broken mid-way) */
-.cp-hint {
-  min-height: 28px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 16px;
-  padding: 6px 0;
-  font-size: 12px;
-  color: var(--cs-fg-36);
-}
-
-.cp-hint > span {
-  white-space: nowrap;
-}
-
-@media (max-width: 420px) {
-  .cp-hint {
-    column-gap: 12px;
-  }
 }
 </style>

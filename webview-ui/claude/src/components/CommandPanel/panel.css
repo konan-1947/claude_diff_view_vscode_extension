@@ -1,0 +1,163 @@
+/*
+ * Command panel look shared by CommandPanel / ListPanel (the Claude UI's menus
+ * shown in place of the input) and the OMP2 UI's pickers, which draw omp's lists
+ * in the same frame: header (muted title, subtitle, text actions with their key),
+ * list rows (number, label, detail, tag, check) and the key hint row.
+ */
+.cp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 26px;
+}
+
+/* Narrow pane: the title ellipsizes, the actions keep their size */
+.cp-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cs-fg-66);
+}
+
+.cp-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.cp-action {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cs-fg-74);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--cs-duration) ease;
+}
+
+.cp-action:hover {
+  background: var(--cs-fg-8);
+}
+
+.cp-action.active {
+  background: var(--cs-fg-8);
+  color: var(--cs-fg);
+}
+
+.cp-action.primary {
+  background: var(--cs-fg-14);
+  color: var(--cs-fg);
+}
+
+.cp-action.primary:hover {
+  background: var(--cs-fg-20);
+}
+
+.cp-kbd {
+  color: var(--cs-fg-36);
+  font-size: 11px;
+}
+
+.cp-subtitle {
+  margin-left: 10px;
+  color: var(--cs-fg-36);
+}
+
+/* One line where it fits; in a narrow pane whole entries wrap onto more
+   lines (never a single entry broken mid-way) */
+.cp-hint {
+  min-height: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--cs-fg-36);
+}
+
+.cp-hint > span {
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .cp-hint {
+    column-gap: 12px;
+  }
+}
+
+.lp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--cs-fg-74);
+}
+
+.lp-row.active {
+  background: var(--cs-fg-8);
+  color: var(--cs-fg);
+}
+
+.lp-num {
+  width: 10px;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 11px;
+  color: var(--cs-fg-36);
+}
+
+.lp-label {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cs-fg-36);
+}
+
+.lp-tag {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--cs-fg-36);
+}
+
+.lp-check {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--cs-fg-66);
+}
+
+.lp-tag + .lp-check {
+  margin-left: 0;
+}
+
+.lp-empty {
+  text-align: center;
+  color: var(--cs-fg-36);
+}
+
+.lp-note {
+  margin-top: 4px;
+  color: var(--cs-fg-36);
+  overflow-wrap: anywhere;
+}

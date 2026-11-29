@@ -18,6 +18,9 @@
         <span class="bg-hint bg-hint-key">(ctrl+b to run in background)</span>
       </div>
     </template>
+    <template v-else-if="live" #preview>
+      <div class="output-preview"><span :class="{ 'bg-hint': !previewLine }">{{ previewLine || 'Running…' }}</span></div>
+    </template>
     <template v-else-if="previewLine && !toolResult?.is_error" #preview>
       <div class="output-preview">{{ previewLine }}</div>
     </template>
@@ -50,6 +53,8 @@ interface Props {
   toolUse?: any;
   toolResult?: any;
   toolUseResult?: any;
+  /** Output so far of a command still running (OMP2 UI, which has no live session) */
+  liveOutput?: string;
 }
 
 const props = defineProps<Props>();
@@ -76,18 +81,23 @@ const canBackground = computed(
   () => !runInBackground.value && !props.toolResult && activity.busy.value
 );
 
+// Running with its output streamed in (liveOutput): the preview follows the last line
+const live = computed(() => !props.toolResult && props.liveOutput !== undefined);
+
 const outputContent = computed(() => {
   // Get the output from toolResult.content
   if (typeof props.toolResult?.content === 'string') {
     return props.toolResult.content;
   }
-  return '';
+  return live.value ? props.liveOutput ?? '' : '';
 });
 
 // First non-empty line of output, shown under the header while collapsed
+// (the last one while it runs)
 const previewLine = computed(() => {
-  const first = outputContent.value.split('\n').find((l: string) => l.trim() !== '');
-  return first ? first.trim() : '';
+  const lines = outputContent.value.split('\n').filter((l: string) => l.trim() !== '');
+  const line = live.value ? lines[lines.length - 1] : lines[0];
+  return line ? line.trim() : '';
 });
 
 const hasOutput = computed(() => {

@@ -12,6 +12,7 @@ import { LayoutNode, SessionKind, SessionSnapshot } from './terminalTypes';
 const SCROLLBACK_LINES = 3000;
 const CLAUDE_TITLE_FALLBACK = 'Claude Code';
 const OMP_TITLE = 'OMP';
+const OMPV_TITLE = 'OMP2';
 
 interface BaseRecord {
   id: string;
@@ -58,14 +59,22 @@ export interface ChatTabStart {
   initialPrompt?: string;
 }
 
-/** OMP tabs: the omp TUI over the Tern Surface Protocol, drawn by tspView.js. */
+/**
+ * OMP tabs: the omp TUI over the Tern Surface Protocol. `omp2` is drawn by tspView.js,
+ * `ompv` (OMP2 UI) by the Vue page of the Claude UI app (webview-ui/claude/src/omp/).
+ */
 interface Omp2Record extends BaseRecord {
-  kind: 'omp2';
+  kind: 'omp2' | 'ompv';
   engine: TspEngine;
   subs: vscode.Disposable[];
 }
 
 type SessionRecord = TerminalRecord | ClaudeRecord | Omp2Record;
+
+/** An OMP tab of either renderer: a TspEngine behind it. */
+function isTsp(rec: SessionRecord): rec is Omp2Record {
+  return rec.kind === 'omp2' || rec.kind === 'ompv';
+}
 
 /**
  * Sessions shared by every terminal webview (Secondary Side Bar view and the
@@ -198,16 +207,18 @@ export class TerminalSessionStore implements vscode.Disposable {
   }
 
   /** Opens an OMP tab: omp's TUI in a PTY that speaks TSP. */
-  createOmp2(cols: number, rows: number, start: { resume?: string; title?: string } = {}): string {
+  createOmp2(cols: number, rows: number, start: { resume?: string; title?: string; kind?: 'omp2' | 'ompv' } = {}): string {
     const id = this.nextId();
+    const kind = start.kind ?? 'omp2';
+    const baseTitle = kind === 'ompv' ? OMPV_TITLE : OMP_TITLE;
     this.cleanOmpImages();
     const engine = new TspEngine(sessionCwd(), cols, rows, (absPath, written) => this.ompBeforeWrite?.(absPath, written), start.resume);
     const rec: Omp2Record = {
       id,
-      kind: 'omp2',
+      kind,
       engine,
       subs: [],
-      title: start.title || OMP_TITLE,
+      title: start.title || baseTitle,
       rawTitle: '',
       exited: false,
       exitCode: 0,
@@ -220,7 +231,7 @@ export class TerminalSessionStore implements vscode.Disposable {
       engine.onTitle((title) => {
         rec.rawTitle = title;
         // Kept on the record so a rebuilt webview shows it again (snapshot()).
-        rec.title = title.trim() ? `${OMP_TITLE}: ${title.trim()}` : OMP_TITLE;
+        rec.title = title.trim() ? `${baseTitle}: ${title.trim()}` : baseTitle;
         this._onTitle.fire({ id, title: rec.title });
         this.schedulePersist();
       }),
@@ -245,8 +256,8 @@ export class TerminalSessionStore implements vscode.Disposable {
    * file (named by their hash, so pasting the same image twice reuses it).
    */
   attachOmpImage(id: string, mime: string, base64: string): void {
-    const rec = this.sessions.get(id);
-    if (rec?.kind !== 'omp2') return;
+    const rec = this.tspRecord(id);
+    if (!rec) return;
     const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp' } as Record<string, string>)[mime] ?? 'png';
     const bytes = Buffer.from(base64, 'base64');
     if (!bytes.length) return;
@@ -268,8 +279,8 @@ export class TerminalSessionStore implements vscode.Disposable {
    * attachOmpImage instead.
    */
   mentionOmpFiles(id: string, paths: string[]): void {
-    const rec = this.sessions.get(id);
-    if (rec?.kind !== 'omp2' || !paths.length) return;
+    const rec = this.tspRecord(id);
+    if (!rec || !paths.length) return;
     const cwd = sessionCwd();
     const text = paths.map((p) => {
       const rel = path.relative(cwd, p);
@@ -281,8 +292,7 @@ export class TerminalSessionStore implements vscode.Disposable {
 
   /** OMP tab: a pointer action (TSP event) from its webview */
   sendTspEvent(id: string, event: Record<string, unknown>): void {
-    const rec = this.sessions.get(id);
-    if (rec?.kind === 'omp2') rec.engine.sendEvent(event);
+    this.tspRecord(id)?.engine.sendEvent(event);
   }
 
   /** Closes a session; the last one closed is replaced so a terminal always exists. */
@@ -307,7 +317,7 @@ export class TerminalSessionStore implements vscode.Disposable {
     const rec = this.sessions.get(id);
     if (rec?.kind === 'terminal') {
       rec.pty.write(data);
-    } else if (rec?.kind === 'omp2') {
+    } else if (rec && isTsp(rec)) {
       rec.engine.write(data);
     }
   }
@@ -319,7 +329,7 @@ export class TerminalSessionStore implements vscode.Disposable {
     }
     rec.cols = Math.max(1, cols | 0);
     rec.rows = Math.max(1, rows | 0);
-    if (rec.kind === 'omp2') {
+    if (isTsp(rec)) {
       rec.engine.resize(rec.cols, rec.rows);
       return;
     }
@@ -333,7 +343,7 @@ export class TerminalSessionStore implements vscode.Disposable {
   /** Starts a fresh shell under the same id after the previous one exited. */
   restart(id: string): void {
     const rec = this.sessions.get(id);
-    if (rec?.kind === 'omp2') {
+    if (rec && isTsp(rec)) {
       rec.exited = false;
       rec.engine.start();
       return;
@@ -419,8 +429,8 @@ export class TerminalSessionStore implements vscode.Disposable {
       if (tab.kind === 'claude') {
         id = this.createClaude(80, 24, tab.sessionId, { forkOf: tab.forkOf });
         if (tab.title) this.setClaudeTitle(id, tab.title);
-      } else if (tab.kind === 'omp2') {
-        id = this.createOmp2(100, 30, { resume: tab.ompSessionId, title: tab.title });
+      } else if (tab.kind === 'omp2' || tab.kind === 'ompv') {
+        id = this.createOmp2(100, 30, { resume: tab.ompSessionId, title: tab.title, kind: tab.kind });
       } else {
         continue;
       }
@@ -446,7 +456,7 @@ export class TerminalSessionStore implements vscode.Disposable {
     const tabs: PersistedTab[] = [];
     for (const rec of this.sessions.values()) {
       if (rec.kind === 'claude') tabs.push({ id: rec.id, kind: 'claude', title: rec.title, sessionId: rec.sessionId, forkOf: rec.forkOf });
-      else if (rec.kind === 'omp2') tabs.push({ id: rec.id, kind: 'omp2', title: rec.title, ompSessionId: rec.engine.sessionId });
+      else if (isTsp(rec)) tabs.push({ id: rec.id, kind: rec.kind, title: rec.title, ompSessionId: rec.engine.sessionId });
     }
     const state: PersistedChats = { v: 1, tabs, layout: this._layout, activeId: this.activeId };
     void this.memento.update(PERSIST_KEY, tabs.length ? state : undefined);
@@ -477,7 +487,7 @@ export class TerminalSessionStore implements vscode.Disposable {
         exitCode: rec.exitCode,
         resume: rec.kind === 'claude' ? rec.sessionId ?? rec.forkOf : undefined,
         fork: rec.kind === 'claude' && !rec.sessionId && !!rec.forkOf,
-        tsp: rec.kind === 'omp2' ? rec.engine.snapshot() : undefined,
+        tsp: isTsp(rec) ? rec.engine.snapshot() : undefined,
       }));
   }
 
@@ -504,6 +514,11 @@ export class TerminalSessionStore implements vscode.Disposable {
   private nextId(): string {
     this.nextSessionNum += 1;
     return `s${this.nextSessionNum}`;
+  }
+
+  private tspRecord(id: string): Omp2Record | undefined {
+    const rec = this.sessions.get(id);
+    return rec && isTsp(rec) ? rec : undefined;
   }
 
   private claudeRecord(id: string): ClaudeRecord | undefined {
@@ -534,7 +549,7 @@ export class TerminalSessionStore implements vscode.Disposable {
     if (rec.kind === 'claude') {
       return;
     }
-    if (rec.kind === 'omp2') {
+    if (isTsp(rec)) {
       for (const d of rec.subs) {
         try { d.dispose(); } catch { /* ignore */ }
       }
@@ -555,7 +570,7 @@ const PERSIST_KEY = 'ai-cli-diff-view.chatTabs';
 
 type PersistedTab =
   | { id: string; kind: 'claude'; title: string; sessionId?: string; forkOf?: string }
-  | { id: string; kind: 'omp2'; title: string; ompSessionId?: string };
+  | { id: string; kind: 'omp2' | 'ompv'; title: string; ompSessionId?: string };
 
 interface PersistedChats {
   v: 1;

@@ -25,6 +25,8 @@
     tokens?: number;
     /** The CLI is waiting to retry a failed API request */
     retry?: ApiRetryInfo;
+    /** What the agent says it is doing (OMP2 UI: omp's working label); replaces the rotating verbs */
+    label?: string;
   }
 
   const props = withDefaults(defineProps<Props>(), {
@@ -33,6 +35,7 @@
     startedAt: undefined,
     tokens: 0,
     retry: undefined,
+    label: undefined,
   });
 
   const now = ref(Date.now());
@@ -107,14 +110,14 @@
     const intervals = [2000, 3000, 5000];
     let count = 0;
     const schedule = () => {
-      verb.value = randomVerb();
+      if (!props.label) verb.value = randomVerb();
       const next = count < intervals.length ? intervals[count++] : 5000;
       verbTimer = setTimeout(schedule, next);
     };
     verbTimer = setTimeout(schedule, intervals[0]);
 
     // Trigger the text animation for the first time
-    startTextAnimation(verb.value + '...');
+    startTextAnimation(props.label || verb.value + '...');
   });
 
   onBeforeUnmount(() => {
@@ -129,7 +132,10 @@
 
   // Restart the text animation when the verb changes
   watch(verb, v => {
-    startTextAnimation(v + '...');
+    if (!props.label) startTextAnimation(v + '...');
+  });
+  watch(() => props.label, l => {
+    startTextAnimation(l || verb.value + '...');
   });
 
   function padTargetText(text: string, width: number): string {
@@ -169,7 +175,8 @@
     stopTextAnimation();
     animIndex.value = 0;
     lastTick = 0;
-    const width = MAX_VERB_LENGTH + 3;
+    // a label longer than every verb (OMP2 UI) gets the room it needs
+    const width = Math.max(MAX_VERB_LENGTH + 3, text.length);
     animTarget.value = padTargetText(text, width);
     if (animatedText.value.length !== width) {
       animatedText.value = ' '.repeat(width);

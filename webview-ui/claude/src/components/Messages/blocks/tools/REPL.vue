@@ -11,7 +11,10 @@
       <span v-if="dispatched" class="badge">dispatched #{{ dispatched }}</span>
     </template>
 
-    <template v-if="previewLine && !toolResult?.is_error" #preview>
+    <template v-if="live" #preview>
+      <div class="output-preview"><span :class="{ 'live-wait': !liveLine }">{{ liveLine || 'Running…' }}</span></div>
+    </template>
+    <template v-else-if="previewLine && !toolResult?.is_error" #preview>
       <div class="output-preview">{{ previewLine }}</div>
     </template>
 
@@ -46,6 +49,8 @@ interface Props {
   toolUse?: any;
   toolResult?: any;
   toolUseResult?: any;
+  /** Output so far of a script still running (OMP2 UI, which has no live session) */
+  liveOutput?: string;
 }
 
 const props = defineProps<Props>();
@@ -60,6 +65,13 @@ const dispatched = computed(() => dispatchedId(resultText.value));
 const sections = computed<ResultSection[]>(() => {
   if (dispatched.value || !resultText.value) return [];
   return parseSections(resultText.value);
+});
+
+// Running with its output streamed in (liveOutput): the preview follows the last line
+const live = computed(() => !props.toolResult && props.liveOutput !== undefined);
+const liveLine = computed(() => {
+  const lines = (props.liveOutput ?? '').split('\n').filter((l: string) => l.trim() !== '');
+  return lines.length ? lines[lines.length - 1].trim() : '';
 });
 
 const previewLine = computed(() => {
@@ -158,5 +170,8 @@ const shouldExpand = computed(() => !!props.toolResult?.is_error);
   color: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
   font-style: italic;
   font-size: 0.85em;
+}
+.live-wait {
+  color: var(--cs-fg-52);
 }
 </style>

@@ -25,7 +25,7 @@ ap.add_argument('--out', required=True)
 ap.add_argument('--cwd')
 ap.add_argument('--steps')
 ap.add_argument('--keep-session', action='store_true', help='let omp save the session (default: --no-session)')
-ap.add_argument('--report', action='store_true', help='at the end, list kind.prop pairs omp sent that tspView.js never reads')
+ap.add_argument('--report', action='store_true', help='at the end, list kind.prop pairs omp sent that tspView.js / the OMP2 UI never read')
 ap.add_argument('omp_args', nargs='*')
 args = ap.parse_args()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -168,17 +168,30 @@ def note_props(kind, props):
     for k, v in (props or {}).items():
         c, s = d.get(k, (0, v))
         d[k] = (c + 1, s if s not in (None, '', [], {}) else v)
+def props_read(text):
+    return set(re.findall(r'\.([A-Za-z_][A-Za-z0-9_]*)\b', text))
+def omp2_sources():
+    # the OMP2 UI renderer: webview-ui/claude/src/omp (Vue components and helpers)
+    base = os.path.join(ROOT, 'webview-ui', 'claude', 'src', 'omp')
+    out = []
+    for d, _, files in os.walk(base):
+        for f in files:
+            if f.endswith(('.vue', '.ts')): out.append(open(os.path.join(d, f), encoding='utf-8').read())
+    return '\n'.join(out)
 def report():
-    view = open(os.path.join(ROOT, 'res', 'webview', 'omp2', 'tspView.js'), encoding='utf-8').read()
-    read = set(re.findall(r'\.([A-Za-z_][A-Za-z0-9_]*)\b', view))
-    print('\nprops omp sent that tspView.js never reads (kind.prop  count  sample):')
-    n = 0
-    for kind in sorted(propseen):
-        for prop, (c, s) in sorted(propseen[kind].items()):
-            if prop in read: continue
-            n += 1
-            print('  %s.%s  %d  %s' % (kind, prop, c, json.dumps(s, ensure_ascii=False)[:120]))
-    print('  (none)' if not n else '  %d in all' % n)
+    views = [
+        ('tspView.js (OMP UI)', props_read(open(os.path.join(ROOT, 'res', 'webview', 'omp2', 'tspView.js'), encoding='utf-8').read())),
+        ('webview-ui/claude/src/omp (OMP2 UI)', props_read(omp2_sources())),
+    ]
+    for name, read in views:
+        print('\nprops omp sent that %s never reads (kind.prop  count  sample):' % name)
+        n = 0
+        for kind in sorted(propseen):
+            for prop, (c, s) in sorted(propseen[kind].items()):
+                if prop in read: continue
+                n += 1
+                print('  %s.%s  %d  %s' % (kind, prop, c, json.dumps(s, ensure_ascii=False)[:120]))
+        print('  (none)' if not n else '  %d in all' % n)
 def finish():
     if args.report: report()
     extra = sorted(k for k in kindlog if k not in KINDS)

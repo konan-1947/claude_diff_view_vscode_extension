@@ -111,6 +111,21 @@ uic is our own code now (no upstream sync); the differences from the original Cl
 | Code Mode | `claude -p` / SDK sessions enable Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) only from the env block of `--settings`, never from `~/.claude/settings.json` or the shell as the interactive CLI does. `ConfigurationService.syncFlagSettings()` runs before every SDK query (`ClaudeSdkService`) and copies the user's value (settings.json + active profile, else the extension host's environment) into `~/.claude/ai-cli-diff-view-settings.json` (`withCodeModePassthrough`); the file is rewritten only when its content changed. The CLI tells SDK clients nothing about Code Mode (`system/init` is identical either way), so `ClaudeAgentService` adds `uic_code_mode: true` to `system/init` when that file holds "1", and `Session.showCodeModeNotice()` inserts the CLI's start-of-session line ("Code Mode (experimental) is on", a `NoticeBlock`) once per conversation, before the prompt that started it. The `REPL` / `Poll` tools render in `tools/REPL.vue` / `tools/Poll.vue` (parsing in `tools/common/codeModeResult.ts`; only `<event>` tags with a nonce from the result's `<system>` line count as events, everything is shown as text) |
 | Compaction | `compact_boundary` renders a "Conversation compacted  pre → post tokens" marker (`NoticeBlock`); the summary the CLI injects after it (`isSynthetic` live, `isCompactSummary` in history) is hidden. History follows `logicalParentUuid` across the boundary, so a resumed conversation still shows what came before `/compact` and is listed once |
 
+### Changes made for the OMP2 UI tab (2026-11-29)
+
+The `omp` page (`src/omp/`) reuses uic components, so a few gained optional props or had their CSS
+moved to shared files; the Claude tab passes nothing new and looks the same:
+
+- `Bash.vue`, `REPL.vue`: optional `liveOutput` (output so far of a command still running; the preview follows
+  its last line).
+- `WaitingIndicator.vue`: optional `label` replacing the rotating verbs.
+- `SettingsTab.vue`: optional `description` under the title.
+- CSS moved out of scoped blocks into shared files: `CommandPanel/panel.css` (CommandPanel / ListPanel header,
+  actions, hint row and list rows) and `settings/settings-sidebar.css` (SettingsSidebar).
+- `TextBlock.vue`: the rendered markdown is now sanitized with DOMPurify before the copy buttons and mermaid
+  diagrams are added (diagram slots are `<div data-mermaid-slot>` placeholders, since the sanitizer drops comments).
+- `App.vue`: page `omp` mounts `OmpPage` without starting the Claude runtime.
+
 ## Build
 
 - `npm run compile` / `npm run build`: esbuild host bundle, then

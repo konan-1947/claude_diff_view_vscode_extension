@@ -31,6 +31,8 @@
  *
  * Public entry point:
  *   const frame = window.ClaudeFrame.create({ id, resume, onMessage });
+ *   // OMP2 UI tab: the same app on its 'omp' page (webview-ui/claude/src/omp/)
+ *   const frame = window.ClaudeFrame.create({ id, page: 'omp', title: 'OMP2 UI', onMessage });
  *   host.appendChild(frame.el); frame.post(payload); frame.focus(); frame.dispose();
  *   window.ClaudeFrame.setAppearance(appearance);
  */
@@ -307,7 +309,8 @@
     el.className = 'claude-frame-host';
     var iframe = document.createElement('iframe');
     iframe.className = 'claude-frame';
-    iframe.title = 'Claude UI';
+    var appName = options.title || 'Claude UI';
+    iframe.title = appName;
     el.appendChild(iframe);
 
     var loaded = false;
@@ -388,7 +391,7 @@
       iframe.src = blobUrl;
       aliveTimer = setTimeout(function () {
         if (!alive && !disposed) {
-          showNotice('Claude UI did not start. Open Help → Toggle Developer Tools for details.');
+          showNotice(appName + ' did not start. Open Help → Toggle Developer Tools for details.');
         }
       }, ALIVE_TIMEOUT_MS);
     }
@@ -399,7 +402,8 @@
       if (disposed) return;
       html = buildDocument(parts[0], parts[1], {
         host: 'panel',
-        page: 'chat',
+        // 'chat' (Claude UI) or 'omp' (OMP2 UI: omp's TSP document drawn by the same app)
+        page: options.page || 'chat',
         id: id,
         resume: options.resume || undefined,
         // /fork: open a copy of `resume`, and send `prompt` as its first message
@@ -411,7 +415,7 @@
         if (!alive && !disposed) useBlob();
       }, ALIVE_TIMEOUT_MS);
     }, function (error) {
-      showNotice('Could not load Claude UI (' + (error && error.message ? error.message : error) +
+      showNotice('Could not load ' + appName + ' (' + (error && error.message ? error.message : error) +
         '). Run "npm run compile" to build dist/claude-ui.');
     });
 

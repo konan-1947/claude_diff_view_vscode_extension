@@ -38,6 +38,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import CommandPanel, { type CommandPanelAction } from './CommandPanel.vue'
+import './panel.css'
 
 export interface ListPanelItem {
   value: string
@@ -157,73 +158,5 @@ function onKey(event: KeyboardEvent) {
   flex-direction: column;
   max-height: 240px;
   overflow-y: auto;
-}
-
-.lp-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 6px;
-  border-radius: 4px;
-  cursor: pointer;
-  color: var(--cs-fg-74);
-}
-
-.lp-row.active {
-  background: var(--cs-fg-8);
-  color: var(--cs-fg);
-}
-
-.lp-num {
-  width: 10px;
-  flex-shrink: 0;
-  text-align: right;
-  font-size: 11px;
-  color: var(--cs-fg-36);
-}
-
-.lp-label {
-  flex-shrink: 0;
-  max-width: 60%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lp-detail {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--cs-fg-36);
-}
-
-.lp-tag {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--cs-fg-36);
-}
-
-.lp-check {
-  margin-left: auto;
-  font-size: 14px;
-  color: var(--cs-fg-66);
-}
-
-.lp-tag + .lp-check {
-  margin-left: 0;
-}
-
-.lp-empty {
-  text-align: center;
-  color: var(--cs-fg-36);
-}
-
-.lp-note {
-  margin-top: 4px;
-  color: var(--cs-fg-36);
-  overflow-wrap: anywhere;
 }
 </style>

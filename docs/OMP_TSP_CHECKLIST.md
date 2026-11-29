@@ -86,3 +86,15 @@ Kiểm lại sau mỗi lần omp lên bản: chạy lại probe với `--report`
 - [x] Kéo file từ Explorer: dán thành `@đường-dẫn` (omp nhận như nhắc file).
 - [ ] Windows: đường OSC 877 chưa thử (để sau theo yêu cầu).
 - [ ] Chưa kiểm trong Extension Development Host (F5): giao diện thật, focus, phím tắt, khôi phục sau reload thật.
+
+## OMP2 UI (tab `ompv`, vẽ bằng Vue của Claude UI)
+
+Cùng engine, cùng `KINDS`; bộ vẽ là `webview-ui/claude/src/omp/`. Kiểm bằng `node scripts/omp-vue-preview.js` trên mọi
+snapshot `/tmp/omp*/snap-*.json` (93 màn, 2026-11-29: không màn nào lỗi). `--report` giờ in hai danh sách: thuộc tính
+tspView.js bỏ qua và thuộc tính OMP2 UI bỏ qua.
+
+- [x] Chat, thinking, tool card (Bash có output trực tiếp, Edit, Write, Read, Todo, eval → REPL, task một subagent → Agent).
+- [x] Câu hỏi / xin quyền (PromptFrame), notice, lỗi, toast, `/btw`, gợi ý `/` `@` (Dropdown).
+- [x] Picker và các hộp giữa màn hình → panel trong khung ô nhập; `/settings` → trang Settings; `/git` lấp vùng chat.
+- [ ] Card `wait`, `ask`, read nhiều file, task nhiều subagent vẫn là card chung (dữ liệu omp gửi không khớp card Claude).
+- [ ] Chưa chạy thử trong VS Code thật (gõ tiếng Việt, dán ảnh, kéo file, Alt+H/L, reload, Agent mode).

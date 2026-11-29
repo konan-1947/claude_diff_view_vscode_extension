@@ -2,6 +2,7 @@
   <div class="cursor-settings-tab">
     <div class="cursor-settings-tab-header">
       <div class="cursor-settings-tab-title">{{ title }}</div>
+      <div v-if="description" class="cursor-settings-tab-description">{{ description }}</div>
     </div>
     <div class="cursor-settings-tab-content">
       <slot></slot>
@@ -12,6 +13,7 @@
 <script setup lang="ts">
 defineProps<{
   title: string
+  description?: string
 }>()
 </script>
 

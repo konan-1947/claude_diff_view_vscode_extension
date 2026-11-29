@@ -12,7 +12,7 @@ import type { ToolContext } from '../../../types/tool';
 import { Marked, type Token, type Tokens } from 'marked';
 import { cachedMermaid, currentMermaidTheme, mermaidKey, renderMermaid } from '../../../utils/mermaid';
 import ImageLightbox from '../../Common/ImageLightbox.vue';
-// import DOMPurify from 'dompurify'; // TODO: enable once installed
+import DOMPurify from 'dompurify';
 
 // Own instance: the renderer overrides below need this component's CSS, so
 // they must not leak into the other places that use the global `marked`.
@@ -122,15 +122,17 @@ const renderedMarkdown = computed(() => {
     if (!cachedMermaid(key)) pending.push({ source, theme });
     blocks.push({ source, key });
     // A placeholder, so the <pre> wrapping below leaves the diagram's own markup alone
-    Object.assign(token, { type: 'html', block: true, pre: false, text: `<!--mermaid:${blocks.length - 1}-->` });
+    // (an element, not a comment: the sanitizer below drops comments)
+    Object.assign(token, { type: 'html', block: true, pre: false, text: `<div data-mermaid-slot="${blocks.length - 1}"></div>` });
   });
   mermaidBlocks = blocks;
   mermaidPending = pending;
-  const rawHtml = (md.parser(tokens) as string)
+  // The model's markdown may carry raw HTML: sanitized before our own markup (copy
+  // buttons, the diagrams this webview rendered) goes in
+  const rawHtml = DOMPurify.sanitize(md.parser(tokens) as string)
     .replace(/<pre>/g, `<div class="code-block">${COPY_BUTTON}<pre>`)
     .replace(/<\/pre>/g, '</pre></div>')
-    .replace(/<!--mermaid:(\d+)-->/g, (_, i: string) => mermaidHtml(Number(i)));
-  // TODO: sanitize with DOMPurify.sanitize(rawHtml)
+    .replace(/<div data-mermaid-slot="(\d+)"><\/div>/g, (_, i: string) => mermaidHtml(Number(i)));
   return props.block.narration ? withNarrationHint(rawHtml) : rawHtml;
 });
 
