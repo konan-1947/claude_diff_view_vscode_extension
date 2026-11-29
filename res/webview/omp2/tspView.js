@@ -154,10 +154,49 @@
     return '';
   }
 
+  /** omp icon names → codicons (codicon.css is loaded by the terminal webview); ICONS is the fallback. */
+  const CODICONS = {
+    check: 'check', success: 'pass', done: 'check', error: 'error', close: 'close', x: 'close',
+    'x-circle': 'error', warning: 'warning', info: 'info', chev: 'chevron-down', 'chev-down': 'chevron-down',
+    'chev-right': 'chevron-right', 'chev-up': 'chevron-up', copy: 'copy', rewind: 'discard', model: 'sparkle',
+    cpu: 'chip', skill: 'mortar-board', history: 'history', settings: 'settings-gear', gear: 'gear',
+    keyboard: 'keyboard', download: 'cloud-download', lightbulb: 'lightbulb', eraser: 'clear-all',
+    plan: 'checklist', tokens: 'symbol-numeric', context: 'pie-chart', 'context.compaction': 'fold',
+    'git-branch': 'git-branch', branch: 'git-branch', folder: 'folder', 'scratch-folder': 'folder', file: 'file',
+    search: 'search', trash: 'trash', tools: 'tools', signIn: 'sign-in', signOut: 'sign-out', compress: 'fold',
+    list: 'list-unordered', sparkles: 'sparkle', plugins: 'extensions', extension: 'extensions',
+    appearance: 'color-mode', interaction: 'symbol-event', memory: 'database', files: 'files', shell: 'terminal',
+    bash: 'terminal', tasks: 'tasklist', providers: 'cloud', restart: 'debug-restart', loop: 'sync', fast: 'zap',
+    wave: 'pulse', gauge: 'dashboard', prompt: 'comment', agents: 'organization', compass: 'compass',
+    globe: 'globe', edit: 'edit', pencil: 'edit', swap: 'arrow-swap', task: 'hubot', cart: 'package',
+    goal: 'target', stethoscope: 'debug-alt', shield: 'shield', handoff: 'arrow-right', pin: 'pin', rule: 'law',
+    action: 'play', clipboard: 'clippy', todo: 'checklist', advisor: 'comment-discussion', refresh: 'refresh',
+    read: 'eye', folderMove: 'file-symlink-directory', pause: 'debug-pause', mcp: 'plug', stats: 'graph',
+    export: 'export', tree: 'list-tree', inbox: 'inbox', computer: 'device-desktop', share: 'live-share',
+    vibrate: 'bell', users: 'organization', prewalk: 'debug-step-over', plus: 'add', session: 'symbol-namespace',
+    jobs: 'server-process', question: 'question', host: 'server', news: 'megaphone', package: 'package',
+    expand: 'expand-all', write: 'new-file', eval: 'debug-console', stop: 'debug-stop', bug: 'bug',
+    folderPlus: 'new-folder', folderMinus: 'remove', voice: 'mic', user: 'account', box: 'package',
+    ask: 'question', broadcast: 'broadcast', rocket: 'rocket', redo: 'redo', hammer: 'tools',
+    power: 'debug-disconnect', 'corner-down-right': 'reply', message: 'comment', wrench: 'tools',
+    brain: 'lightbulb-sparkle', type: 'text-size', commit: 'git-commit', wand: 'wand', provider: 'cloud',
+    lock: 'lock', key: 'key', link: 'link', mail: 'mail', star: 'star-empty', bell: 'bell', home: 'home',
+    calendar: 'calendar', clock: 'clock', timer: 'watch', image: 'file-media', code: 'code', terminal: 'terminal',
+    diff: 'diff', github: 'github', cloud: 'cloud', run: 'run', play: 'play', filter: 'filter',
+    sort: 'list-ordered', more: 'ellipsis', menu: 'menu',
+  };
+
   function icon(name) {
-    const el = h('span', 'tsp-icon');
     const s = String(name || '');
-    el.textContent = ICONS[s] || ICONS[s.split('.')[0]] || '•';
+    const base = s.split(/[.:]/)[0];
+    const codicon = CODICONS[s] || CODICONS[base];
+    if (codicon && document.querySelector('link[data-codicons]')) {
+      const el = h('span', 'tsp-icon codicon codicon-' + codicon);
+      el.dataset.name = s;
+      return el;
+    }
+    const el = h('span', 'tsp-icon');
+    el.textContent = ICONS[s] || ICONS[base] || '•';
     el.dataset.name = s;
     return el;
   }
@@ -1622,8 +1661,10 @@
       const images = Array.from(dt.files || []).filter((f) => /^image\//.test(f.type));
       if (images.length) { images.forEach(sendImage); focus(); return; }
       const uris = (dt.getData('text/uri-list') || '').split(/\r?\n/).filter((u) => u && !u.startsWith('#'));
-      const paths = uris.map((u) => { try { return u.startsWith('file:') ? decodeURIComponent(new URL(u).pathname) : u; } catch { return u; } });
-      const text = paths.length ? paths.join(' ') : dt.getData('text/plain');
+      const files = uris.filter((u) => u.startsWith('file:')).map((u) => { try { return decodeURIComponent(new URL(u).pathname); } catch { return ''; } }).filter(Boolean);
+      // Files become omp @mentions (the host makes them relative to the cwd)
+      if (files.length && opts.onDropFiles) { opts.onDropFiles(files); focus(); return; }
+      const text = uris.length ? uris.join(' ') : dt.getData('text/plain');
       if (text) send('\x1b[200~' + text + '\x1b[201~');
       focus();
     });

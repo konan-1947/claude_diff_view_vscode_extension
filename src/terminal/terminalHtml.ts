@@ -101,6 +101,8 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
   const paneLayoutJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'paneLayout.js'));
   const tspViewJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'omp2', 'tspView.js'));
   const tspViewCss = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'omp2', 'tspView.css'));
+  // OMP tabs draw omp's icon names as codicons
+  const codiconCss = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', '@vscode', 'codicons', 'dist', 'codicon.css'));
   const claudeUiDir = vscode.Uri.joinPath(extensionUri, 'dist', 'claude-ui');
   const claudeUi = {
     js: webview.asWebviewUri(vscode.Uri.joinPath(claudeUiDir, 'main.js')).toString(),
@@ -151,6 +153,7 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
 <link rel="stylesheet" href="${xtermCss}">
 <link rel="stylesheet" href="${previewCss}">
 <link rel="stylesheet" href="${tspViewCss}">
+<link rel="stylesheet" href="${codiconCss}" data-codicons>
 <style>
 ${SCROLLBAR_CSS}
   /* html must clip too: body's overflow only clips its own box when html's overflow is not visible
@@ -2323,6 +2326,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
             onImage: (mime, data) => vscode.postMessage({ type: 'omp2Image', id, mime, data }),
             onFocus: (focused) => vscode.postMessage({ type: 'ompFocus', focused }),
             onOpen: (href) => vscode.postMessage({ type: 'ompOpen', id, href }),
+            onDropFiles: (paths) => vscode.postMessage({ type: 'ompDropFiles', id, paths }),
           });
           host.appendChild(view.el);
           const label = title || 'OMP';

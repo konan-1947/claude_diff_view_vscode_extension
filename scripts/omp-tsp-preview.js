@@ -41,6 +41,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8">
 <style>:root{${Object.entries(theme).map(([k, v]) => k + ':' + v).join(';')}} html,body{margin:0;height:100%;background:var(--vscode-sideBar-background);color:var(--vscode-foreground);font-family:var(--vscode-font-family);font-size:13px}
 .term-pane{position:absolute;inset:0}</style>
 <link rel="stylesheet" href="${url('res/webview/omp2/tspView.css')}">
+<link rel="stylesheet" href="${url('node_modules/@vscode/codicons/dist/codicon.css')}" data-codicons>
 <script>window.__AI_CLI_MONACO_BASE__ = ${JSON.stringify(url('node_modules/monaco-editor/min/vs'))};
 window.__AI_CLI_PREVIEW_LIBS__ = { marked: ${JSON.stringify(url('node_modules/marked/lib/marked.umd.js'))}, dompurify: ${JSON.stringify(url('node_modules/dompurify/dist/purify.min.js'))} };</script>
 <script src="${url('res/webview/preview/libs.js')}"></script>

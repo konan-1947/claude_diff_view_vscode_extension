@@ -610,6 +610,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     const monacoDir = vscode.Uri.joinPath(this.context.extensionUri, 'node_modules', 'monaco-editor', 'min');
     const webviewDir = vscode.Uri.joinPath(this.context.extensionUri, 'res', 'webview');
     const claudeUiDir = vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'claude-ui');
+    const codiconsDir = vscode.Uri.joinPath(this.context.extensionUri, 'node_modules', '@vscode', 'codicons', 'dist');
     const previewLibDirs = ['marked', 'dompurify', 'mermaid'].map((name) => (
       vscode.Uri.joinPath(this.context.extensionUri, 'node_modules', name)
     ));
@@ -618,7 +619,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
 
     webview.options = {
       enableScripts: true,
-      localResourceRoots: [xtermDir, iconsDir, appIconsDir, introDir, mediaDir, monacoDir, webviewDir, claudeUiDir, ...previewLibDirs, ...workspaceDirs],
+      localResourceRoots: [xtermDir, iconsDir, appIconsDir, introDir, mediaDir, monacoDir, webviewDir, claudeUiDir, codiconsDir, ...previewLibDirs, ...workspaceDirs],
     };
     this.attachClaudeUi(webview);
 
@@ -695,6 +696,9 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
           return;
         case 'closeSession':
           this.sessions.close(msg.id);
+          return;
+        case 'ompDropFiles':
+          if (typeof msg.id === 'string' && Array.isArray(msg.paths)) this.sessions.mentionOmpFiles(msg.id, msg.paths.map(String));
           return;
         case 'ompOpen':
           if (typeof msg.href === 'string') void this.openOmpLink(msg.href);

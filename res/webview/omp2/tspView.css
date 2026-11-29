@@ -38,6 +38,7 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .tsp-section > .tsp-card-head { font-weight: 600; opacity: .85; margin: 6px 0 2px; }
 .tsp-rule { border-top: 1px solid rgba(128,128,128,.3); margin: 4px 0; font-size: 11px; opacity: .7; }
 .tsp-icon { display: inline-block; min-width: 1em; text-align: center; opacity: .75; }
+.tsp-icon.codicon { font-size: 14px; line-height: inherit; vertical-align: -2px; }
 .tsp-logo.builtin { font-weight: 700; color: var(--vscode-textLink-foreground); }
 .tsp-logo.big { font-size: 28px; line-height: 1; }
 .tsp-img { max-width: 100%; }

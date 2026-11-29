@@ -175,9 +175,20 @@ export class TerminalSessionStore implements vscode.Disposable {
     return id;
   }
 
+  /** Pasted images older than a day (attachOmpImage) are removed when an OMP tab opens. */
+  private cleanOmpImages(): void {
+    const dir = path.join(os.tmpdir(), 'ai-cli-diff-view-omp');
+    fs.promises.readdir(dir).then((names) => Promise.all(names.map(async (name) => {
+      const file = path.join(dir, name);
+      const st = await fs.promises.stat(file);
+      if (Date.now() - st.mtimeMs > 24 * 3600 * 1000) await fs.promises.unlink(file);
+    }))).catch(() => { /* no folder yet, or a file in use */ });
+  }
+
   /** Opens an OMP tab: omp's TUI in a PTY that speaks TSP. */
   createOmp2(cols: number, rows: number): string {
     const id = this.nextId();
+    this.cleanOmpImages();
     const engine = new TspEngine(sessionCwd(), cols, rows, (absPath, written) => this.ompBeforeWrite?.(absPath, written));
     const rec: Omp2Record = {
       id,
@@ -234,6 +245,23 @@ export class TerminalSessionStore implements vscode.Disposable {
       return;
     }
     rec.engine.write('\x1b[200~' + file + '\x1b[201~');
+  }
+
+  /**
+   * OMP tab: files dropped from the explorer become `@path` mentions (relative to the
+   * cwd when inside it), typed as one bracketed paste. A dropped image goes through
+   * attachOmpImage instead.
+   */
+  mentionOmpFiles(id: string, paths: string[]): void {
+    const rec = this.sessions.get(id);
+    if (rec?.kind !== 'omp2' || !paths.length) return;
+    const cwd = sessionCwd();
+    const text = paths.map((p) => {
+      const rel = path.relative(cwd, p);
+      const shown = rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : p;
+      return '@' + (/\s/.test(shown) ? '"' + shown + '"' : shown);
+    }).join(' ') + ' ';
+    rec.engine.write('\x1b[200~' + text + '\x1b[201~');
   }
 
   /** OMP tab: a pointer action (TSP event) from its webview */

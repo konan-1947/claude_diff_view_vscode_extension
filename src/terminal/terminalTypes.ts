@@ -167,6 +167,8 @@ export type IncomingMessage =
   | { type: 'ompFocus'; focused: boolean }
   /** OMP tab: a link was clicked (file:// opens in the editor, #L<n> its line; http(s) outside). */
   | { type: 'ompOpen'; id: string; href: string }
+  /** OMP tab: files dropped from the explorer, pasted as omp @mentions. */
+  | { type: 'ompDropFiles'; id: string; paths: string[] }
   | { type: 'getSettings' }
   | { type: 'updateSettings'; settings: TerminalSettingsPayload }
   | { type: 'installFont'; primary: string }

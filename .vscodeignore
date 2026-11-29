@@ -40,6 +40,7 @@ dist/**
 #   - @anthropic-ai/claude-agent-sdk/sdk.mjs  ESM SDK imported dynamically
 #   - monaco-editor/min            webview diff editor assets
 #   - marked, dompurify, mermaid   webview preview libs
+#   - @vscode/codicons             icons of the OMP tabs (terminal webview)
 #
 # Everything else is bundled, so node_modules/** is excluded and re-included by
 # explicit path. The Agent SDK's native CLI binaries (~356 MB per platform) are
@@ -52,6 +53,8 @@ node_modules/**
 !node_modules/marked/lib/marked.umd.js
 !node_modules/dompurify/dist/purify.min.js
 !node_modules/mermaid/dist/mermaid.min.js
+!node_modules/@vscode/codicons/dist/codicon.css
+!node_modules/@vscode/codicons/dist/codicon.ttf
 
 **/*.ts
 **/*.map
