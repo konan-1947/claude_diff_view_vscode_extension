@@ -705,17 +705,36 @@
           return { el };
         }
         case 'meter': case 'progress': {
-          const el = h('span', 'tsp-meter');
+          const el = h('span', 'tsp-meter' + (p.size ? ' sz-' + p.size : ''));
           const bar = h('span', 'bar');
-          const fill = h('span', 'fill');
           const v = Math.max(0, Math.min(1, Number(p.value) || 0));
-          fill.style.width = (v * 100) + '%';
-          const th = p.thresholds || {};
-          if (th.bad != null && v >= th.bad) fill.classList.add('bad');
-          else if (th.warn != null && v >= th.warn) fill.classList.add('warn');
-          bar.appendChild(fill);
+          if (Array.isArray(p.parts) && p.parts.length) {
+            // parts: one segment per category ({value, token, label, hatch}), in order
+            for (const part of p.parts) {
+              const seg = h('span', 'part tk-' + String(part.token || 'accent') + (part.hatch ? ' hatch' : ''));
+              seg.style.width = (Math.max(0, Number(part.value) || 0) * 100) + '%';
+              if (part.label) seg.title = plainText(part.label);
+              bar.appendChild(seg);
+            }
+          } else {
+            const fill = h('span', 'fill');
+            fill.style.width = (v * 100) + '%';
+            const th = p.thresholds || {};
+            if (th.bad != null && v >= th.bad) fill.classList.add('bad');
+            else if (th.warn != null && v >= th.warn) fill.classList.add('warn');
+            bar.appendChild(fill);
+          }
+          // marks: ticks such as the auto-compaction threshold
+          for (const mk of Array.isArray(p.marks) ? p.marks : []) {
+            const tick = h('span', 'mark' + (mk.tone ? ' tone-' + mk.tone : ''));
+            tick.style.left = (Math.max(0, Math.min(1, Number(mk.at) || 0)) * 100) + '%';
+            if (mk.title) tick.title = plainText(mk.title);
+            bar.appendChild(tick);
+          }
           el.appendChild(bar);
           if (p.label) el.appendChild(spans(p.label, 'lbl'));
+          if (p.total) el.appendChild(h('span', 'lbl tot', '/ ' + plainText(p.total)));
+          if (p.aria) el.setAttribute('aria-label', String(p.aria));
           return { el };
         }
         case 'effort': {
@@ -742,13 +761,8 @@
         }
         case 'rate':
           return { el: h('span', 'tsp-rate', (p.value != null ? p.value : '') + ' ' + (p.unit || '')) };
-        case 'chart': {
-          const el = h('span', 'tsp-chart');
-          const series = (p.series || []).map((s) => Number(s.value ?? s) || 0);
-          const max = Math.max(1e-9, ...series);
-          series.slice(-40).forEach((v) => { const b = h('i'); b.style.height = Math.max(1, (v / max) * 18) + 'px'; el.appendChild(b); });
-          return { el };
-        }
+        case 'chart':
+          return { el: renderChart(p) };
         case 'checklist':
           return { el: renderChecklist(p) };
         case 'tool':
@@ -817,6 +831,51 @@
       }
     }
 
+    /**
+     * chart kinds: spark (series of {value, title}) and heatmap (cells[row][col] in 0..1,
+     * cols [{at, label}] above, rows labels on the left, tips[row][col] tooltips, summary below).
+     */
+    function renderChart(p) {
+      const tk = 'tk-' + String(p.token || 'accent');
+      if (p.kind === 'heatmap' && Array.isArray(p.cells)) {
+        const el = h('div', 'tsp-heat ' + tk + (p.size ? ' sz-' + p.size : ''));
+        const width = Math.max(0, ...p.cells.map((r) => (Array.isArray(r) ? r.length : 0)));
+        const grid = h('div', 'grid');
+        grid.style.gridTemplateColumns = (Array.isArray(p.rows) ? 'auto ' : '') + 'repeat(' + width + ', var(--heat-cell, 10px))';
+        if (Array.isArray(p.cols) && p.cols.length) {
+          if (Array.isArray(p.rows)) grid.appendChild(h('span', 'rl'));
+          const labels = new Array(width).fill('');
+          p.cols.forEach((c) => { if (c && c.at >= 0 && c.at < width) labels[c.at] = plainText(c.label); });
+          labels.forEach((l) => grid.appendChild(h('span', 'cl', l)));
+        }
+        p.cells.forEach((row, r) => {
+          if (Array.isArray(p.rows)) grid.appendChild(h('span', 'rl', plainText(p.rows[r] || '')));
+          for (let c = 0; c < width; c++) {
+            const v = Math.max(0, Math.min(1, Number(Array.isArray(row) ? row[c] : 0) || 0));
+            const cell = h('i', 'cell' + (v ? '' : ' zero'));
+            if (v) cell.style.opacity = String(0.25 + v * 0.75);
+            const tip = p.tips && p.tips[r] && p.tips[r][c];
+            if (tip) cell.title = plainText(tip);
+            grid.appendChild(cell);
+          }
+        });
+        el.appendChild(grid);
+        if (p.summary) el.appendChild(spans(p.summary, 'sum'));
+        return el;
+      }
+      const el = h('span', 'tsp-chart ' + tk);
+      const series = (p.series || []).map((s) => ({ v: Number(s && typeof s === 'object' ? s.value : s) || 0, title: s && s.title }));
+      const max = Math.max(1e-9, ...series.map((s) => s.v));
+      series.slice(-60).forEach((s) => {
+        const b = h('i');
+        b.style.height = Math.max(1, (s.v / max) * 18) + 'px';
+        if (s.title) b.title = plainText(s.title);
+        el.appendChild(b);
+      });
+      if (p.summary) el.appendChild(spans(p.summary, 'sum'));
+      return el;
+    }
+
     function renderChecklist(p) {
       const el = h('div', 'tsp-checklist mode-' + (p.mode || 'full'));
       const phases = p.phases || [];
@@ -883,7 +942,12 @@
       el.appendChild(sheet);
       const head = h('div', 'pk-head');
       if (p.icon) head.appendChild(icon(p.icon));
-      if (p.title) head.appendChild(spans(p.title, 'pk-title'));
+      if (p.title) {
+        const t = h('div', 'pk-titles');
+        t.appendChild(spans(p.title, 'pk-title'));
+        if (p.subtitle) t.appendChild(spans(p.subtitle, 'pk-subtitle'));
+        head.appendChild(t);
+      }
       if (p.query != null) {
         const q = h('div', 'pk-search');
         const query = String(p.query);
@@ -894,6 +958,8 @@
         q.appendChild(document.createTextNode(query.slice(cur)));
         head.appendChild(q);
       }
+      // total: how many items exist (the list may show fewer, filtered or paged)
+      if (typeof p.total === 'number' && p.total > 0) head.appendChild(h('span', 'pk-total', String(p.total)));
       const esc = h('button', 'pk-esc', 'esc');
       esc.type = 'button';
       esc.addEventListener('click', (e) => { e.stopPropagation(); event({ ev: 'action', id: n.id, act: 'close' }); });
@@ -924,7 +990,14 @@
         }
         center.appendChild(tabs);
       }
-      const rows = h('div', 'pk-rows');
+      const rows = h('div', 'pk-rows layout-' + String(p.layout || 'rows'));
+      const columns = Array.isArray(p.columns) ? p.columns : [];
+      if (columns.some((c) => c.head) && p.layout !== 'cards') {
+        const hr = h('div', 'pk-row pk-colhead');
+        hr.appendChild(h('span', 'pk-label'));
+        columns.forEach((col) => { const c = h('span', 'pk-fact', plainText(col.head || '')); c.dataset.priority = String(col.priority || 1); hr.appendChild(c); });
+        center.appendChild(hr);
+      }
       const items = new Map();
       const list = Array.isArray(p.items) ? p.items : p.items && typeof p.items === 'object' ? Object.values(p.items) : [];
       list.forEach((it) => { if (it && it.id) items.set(it.id, it); });
@@ -940,18 +1013,27 @@
         }
         const it = items.get(entry);
         if (!it) continue;
-        const row = h('div', 'pk-row' + (it.id === p.selected ? ' sel' : '') + (it.disabled ? ' off' : ''));
+        const row = h('div', 'pk-row' + (it.id === p.selected ? ' sel' : '') + (it.disabled ? ' off' : '') + (it.tone ? ' tone-' + it.tone : '') + (it.node ? ' node-' + it.node : ''));
         if (it.depth) row.style.paddingLeft = (8 + it.depth * 14) + 'px';
         if (it.mark) row.appendChild(h('span', 'pk-mark', String(it.mark.text || '').slice(0, 2)));
         else if (it.icon) row.appendChild(icon(it.icon));
         else if (it.dot) row.appendChild(h('span', 'pk-dot tone-' + it.dot));
-        row.appendChild(spans(it.label, 'pk-label' + (it.mono ? ' ts-mono' : '')));
+        const hit = p.hits && p.hits[it.id];
+        row.appendChild(hit && typeof it.label === 'string' ? highlight(it.label, hit, 'pk-label' + (it.mono ? ' ts-mono' : '')) : spans(it.label, 'pk-label' + (it.mono ? ' ts-mono' : '')));
+        for (const chip of Array.isArray(it.chips) ? it.chips : []) {
+          row.appendChild(h('span', 'pk-chip' + (chip.on ? ' on' : '') + (chip.auto ? ' auto' : ''), plainText(chip.text || chip.label || chip)));
+        }
+        for (const b of Array.isArray(it.badges) ? it.badges : []) row.appendChild(h('span', 'tsp-badge sub', plainText(b.text || b.label || b)));
         if (it.detail) row.appendChild(spans(it.detail, 'pk-detail'));
-        if (it.facts && Array.isArray(p.columns)) {
-          for (const col of p.columns) {
-            const v = it.facts[col.id];
-            if (v != null) row.appendChild(spans(typeof v === 'number' ? compactNumber(v) : v, 'pk-fact'));
+        if (columns.length) {
+          for (const col of columns) {
+            const v = it.facts ? it.facts[col.id] : undefined;
+            const cell = spans(v == null ? '' : formatFact(v, col.format), 'pk-fact' + (col.format === 'dim' ? ' ts-dim' : ''));
+            cell.dataset.priority = String(col.priority || 1);
+            row.appendChild(cell);
           }
+        } else if (it.facts && typeof it.facts === 'object') {
+          for (const v of Object.values(it.facts)) row.appendChild(spans(formatFact(v), 'pk-fact'));
         }
         if (current.has(it.id)) row.appendChild(h('span', 'pk-cur', '✓'));
         if (it.disabled && typeof it.disabled === 'string') row.title = it.disabled;
@@ -1029,11 +1111,12 @@
       const lab = h('div', 'pf-lab');
       lab.appendChild(h('div', 'l', (row.changed ? '● ' : '') + String(row.label || row.id)));
       if (row.hint) lab.appendChild(h('div', 'hint', String(row.hint)));
+      if (row.changed && row.defaultLabel) lab.appendChild(h('div', 'hint pf-default', 'Default: ' + plainText(row.defaultLabel)));
       if (row.warning) lab.appendChild(h('div', 'warn', '⚠ ' + row.warning));
       if (row.disabled) lab.appendChild(h('div', 'hint', String(row.disabled)));
       el.appendChild(lab);
       const c = row.control || {};
-      const ctl = h('div', 'pf-ctl');
+      const ctl = h('div', 'pf-ctl' + (c.mono ? ' ts-mono' : ''));
       const change = (value) => event({ ev: 'change', id: n.id, item: row.id, value });
       const editing = p.editing && p.editing.row === row.id;
       if (c.k === 'switch') {
@@ -1112,6 +1195,33 @@
       el.appendChild(ctl);
       el.addEventListener('click', () => event({ ev: 'select', id: n.id, item: row.id }));
       return el;
+    }
+
+    /** Label text with the ranges in `hits` ([[from, to], …] or [from, …]) marked as matches. */
+    function highlight(text, hits, cls) {
+      const out = h('span', cls);
+      const ranges = (Array.isArray(hits) ? hits : []).map((x) => (Array.isArray(x) ? x : [x, x + 1])).sort((a, b) => a[0] - b[0]);
+      let at = 0;
+      for (const [from, to] of ranges) {
+        if (from < at) continue;
+        out.appendChild(document.createTextNode(text.slice(at, from)));
+        out.appendChild(h('mark', 'pk-hit', text.slice(from, to)));
+        at = to;
+      }
+      out.appendChild(document.createTextNode(text.slice(at)));
+      return out;
+    }
+
+    /** A picker fact by its column format (num, price, time, dim). */
+    function formatFact(v, format) {
+      if (Array.isArray(v)) return v;
+      if (format === 'time' && typeof v === 'number') {
+        const ms = v > 1e12 ? v : v * 1000;
+        const ago = Date.now() - ms;
+        if (ago >= 0 && ago < 86400000) return fmtElapsed(ago) + ' ago';
+        return new Date(ms).toLocaleDateString();
+      }
+      return typeof v === 'number' ? compactNumber(v) : String(v);
     }
 
     function compactNumber(v) {
