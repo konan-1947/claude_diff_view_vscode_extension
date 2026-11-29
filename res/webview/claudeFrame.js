@@ -200,7 +200,28 @@
   function applyAppearance(frame) {
     var iframe = frame.iframe;
     var a = appearance;
-    iframe.style.zoom = a && a.zoom && a.zoom !== 1 ? String(a.zoom) : '';
+    var z = a && a.zoom && a.zoom !== 1 ? a.zoom : 1;
+    // Zoom on the <iframe> element reaches the document inside only in newer
+    // Chromium (it shows there as the frame's devicePixelRatio). VS Code's
+    // Electron may not do that: then the font size setting changed nothing, so
+    // the zoom goes on the document's root instead (rootZoom).
+    if (frame.rootZoom) iframe.style.zoom = '';
+    else iframe.style.zoom = z !== 1 ? String(z) : '';
+    if (z !== 1 && !frame.rootZoom && !frame.zoomChecked) {
+      frame.zoomChecked = true;
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          var win;
+          try { win = iframe.contentWindow; } catch (_) { return; }
+          if (!win || !iframe.style.zoom) { frame.zoomChecked = false; return; }
+          var ratio = win.devicePixelRatio / (window.devicePixelRatio || 1);
+          if (Math.abs(ratio - 1) < 0.01) {
+            frame.rootZoom = true;
+            applyAppearance(frame);
+          }
+        });
+      });
+    }
     var doc = frame.doc();
     if (!doc || !doc.head || !doc.body) return;
     try {
@@ -215,7 +236,7 @@
       }
       // Last in <head>, after the app's own stylesheet
       doc.head.appendChild(style);
-      style.textContent = appearanceCss(a);
+      style.textContent = appearanceCss(a) + (frame.rootZoom && z !== 1 ? '\nhtml { zoom: ' + z + ' !important; }' : '');
       // A light preset under a dark VS Code theme (or the reverse): the app's
       // `.vscode-light` rules must follow the preset. syncTheme ran just
       // before, so with no preset the copied VS Code classes stay.
@@ -338,6 +359,7 @@
       loaded = true;
       var doc = frame.doc();
       syncTheme(doc);
+      frame.zoomChecked = false;
       applyAppearance(frame);
       try { forwardKeys(iframe.contentWindow); } catch (_) {}
       var pending = queue.splice(0);
