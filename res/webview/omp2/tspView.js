@@ -39,7 +39,7 @@
       if (tokens.includes('icon')) continue;
       const el = h(sp.href ? 'a' : 'span', tokens.map((t) => 'ts-' + t).join(' '), String(sp.t ?? ''));
       if (tokens.includes('key')) el.className += ' tsp-kbd';
-      if (sp.href) el.title = sp.href;
+      if (sp.href) { el.title = sp.href; el.dataset.href = sp.href; el.classList.add('tsp-link'); }
       out.appendChild(el);
     }
     return out;
@@ -363,6 +363,22 @@
       }
     }
 
+    /** omp key names ("escape", "enter", "alt") as shown on keys */
+    function keyLabel(k) {
+      const map = { escape: 'esc', enter: '⏎', return: '⏎', up: '↑', down: '↓', left: '←', right: '→', tab: '⇥', shift: '⇧', backspace: '⌫', space: '␣' };
+      const s = String(k);
+      return map[s.toLowerCase()] || (s.length === 1 ? s : s.charAt(0).toUpperCase() + s.slice(1));
+    }
+
+    // Links (spans with href, tool targets): the host opens files in the editor and URLs outside.
+    root.addEventListener('click', (e) => {
+      const a = e.target && e.target.closest ? e.target.closest('[data-href]') : null;
+      if (!a || !opts.onOpen) return;
+      e.preventDefault();
+      e.stopPropagation();
+      opts.onOpen(a.dataset.href);
+    }, true);
+
     function mods(e) {
       const m = [];
       if (e && e.shiftKey) m.push('shift');
@@ -375,7 +391,8 @@
     function runAction(n, act, e) {
       if (act === 'toggle') { toggle(n); return; }
       if (act === 'copy') { navigator.clipboard.writeText(n.el.innerText || '').catch(() => {}); return; }
-      if (act === 'open' || act === 'zoom') return;
+      if (act === 'open') { if (n.p.href && opts.onOpen) opts.onOpen(String(n.p.href)); return; }
+      if (act === 'zoom') return;
       if (act === 'select' || act === 'activate') { event({ ev: act, id: n.id, item: n.id }); return; }
       const eq = String(act).indexOf('=');
       const ev = { ev: 'action', id: n.id, act: eq >= 0 ? act.slice(0, eq) : act };
@@ -638,7 +655,7 @@
         case 'editor': case 'input': {
           const el = h('div', 'tsp-editor');
           const text = String(p.text ?? '');
-          if (!text && p.placeholder) el.appendChild(spans(p.placeholder, 'ph'));
+          if (!text && p.placeholder && !p.ghost) el.appendChild(spans(p.placeholder, 'ph'));
           const focused = focusId === n.id;
           const cur = Math.max(0, Math.min(text.length, p.cursor ?? text.length));
           // decor: styled ranges ({from, to, s}), e.g. an attached image's " #1 " token.
@@ -656,6 +673,8 @@
             if (!d) el.appendChild(document.createTextNode(chunk));
             else el.appendChild(h('span', 'tsp-decor ' + String(d.s || '').split(/\s+/).filter(Boolean).map((t) => 'ts-' + t).join(' '), chunk));
           }
+          // ghost: omp's suggestion for what to type next, after the text
+          if (p.ghost && cur === text.length) el.appendChild(h('span', 'tsp-ghost', plainText(p.ghost)));
           el.addEventListener('click', () => event({ ev: 'focus', id: n.id }));
           return { el };
         }
@@ -664,8 +683,13 @@
           el.type = 'button';
           if (p.icon) el.appendChild(icon(p.icon));
           el.appendChild(spans(p.text ?? p.label ?? ''));
+          // keys: the shortcut omp binds to this button
+          if (Array.isArray(p.keys) && p.keys.length) el.appendChild(h('kbd', 'tsp-kbd tsp-btn-key', p.keys.map(keyLabel).join('+')));
           if (p.disabled) el.disabled = true;
-          if (!(p.actions && p.actions.click)) {
+          if (p.href) {
+            el.title = el.title || String(p.href);
+            el.addEventListener('click', (e) => { e.stopPropagation(); if (opts.onOpen) opts.onOpen(String(p.href)); });
+          } else if (!(p.actions && p.actions.click)) {
             el.addEventListener('click', (e) => { e.stopPropagation(); event({ ev: 'action', id: n.id, act: 'click' }); });
           }
           return { el };
@@ -709,6 +733,8 @@
           return { el };
         }
         case 'elapsed': {
+          // stopped: the run is over, its time no longer moves
+          if (p.stopped != null) return { el: h('span', 'tsp-elapsed-done', fmtElapsed(Number(p.stopped) || 0)) };
           const el = h('span', 'tsp-elapsed');
           el.dataset.start = String(Date.now() - (Number(p.age) || 0));
           el.textContent = fmtElapsed(Number(p.age) || 0);
@@ -733,10 +759,33 @@
           head.appendChild(statusGlyph(p.status));
           head.appendChild(h('span', 'name', String(p.name || '')));
           if (p.agent) head.appendChild(h('span', 'tsp-badge', String(p.agent)));
+          for (const b of Array.isArray(p.badges) ? p.badges : []) head.appendChild(h('span', 'tsp-badge sub', plainText(b.text || b.label || b)));
           if (p.model) head.appendChild(spans(p.model, 'ts-dim'));
+          // thinking: a theme token such as "thinkingLow"
+          if (typeof p.thinking === 'string' && p.thinking) head.appendChild(h('span', 'ts-dim tsp-agent-thinking', p.thinking.replace(/^thinking/, '').toLowerCase()));
+          const st = p.stats && typeof p.stats === 'object' ? p.stats : null;
+          if (st) {
+            const facts = [];
+            if (st.tools) facts.push(st.tools + (st.tools === 1 ? ' tool' : ' tools'));
+            if (st.requests) facts.push(st.requests + (st.requests === 1 ? ' request' : ' requests'));
+            if (st.tokens) facts.push(compactNumber(st.tokens) + ' tok');
+            if (st.contextLabel) facts.push(String(st.contextLabel));
+            if (st.cost) facts.push('$' + (st.cost < 0.01 ? st.cost.toFixed(4) : st.cost.toFixed(2)));
+            if (st.took) facts.push(fmtElapsed(st.took));
+            if (facts.length) head.appendChild(h('span', 'tsp-agent-stats', facts.join('   ')));
+          }
+          if (p.retry) head.appendChild(h('span', 'ts-warning', plainText(p.retry.text || p.retry.label || 'retrying')));
+          // hovercard: a node ({k, p}) omp shows on hover; here its text as the tooltip
+          if (p.hovercard && p.hovercard.p) el.title = plainText(p.hovercard.p.text || p.hovercard.p.spans || '');
           el.appendChild(head);
           if (p.task) el.appendChild(h('div', 'tsp-agent-task', String(p.task)));
           const box = h('div', 'tsp-col');
+          if (p.collapsible) {
+            head.classList.add('tsp-act');
+            head.appendChild(h('span', 'chev', p.collapsed ? '›' : '⌄'));
+            head.addEventListener('click', (e) => { e.stopPropagation(); toggle(n); });
+            if (p.collapsed) box.style.display = 'none';
+          }
           el.appendChild(box);
           return { el, box };
         }
@@ -800,7 +849,17 @@
       head.appendChild(spans(p.title || p.name || 'Tool', 'title'));
       for (const b of Array.isArray(p.badges) ? p.badges : []) head.appendChild(h('span', 'tsp-badge', plainText(b.text || b.label || b)));
       const target = p.command && p.command !== '…' ? p.command : p.target;
-      if (target && target !== '…') head.appendChild(h('span', 'target', plainText(target)));
+      if (target && target !== '…') {
+        const t = h('span', 'target', plainText(target));
+        // href (file:// of the edited file): the target opens it, at the line of a `path:N` target
+        if (typeof p.href === 'string' && p.href) {
+          const line = /:(\d+)(?:-\d+)?$/.exec(String(p.target || ''));
+          t.classList.add('tsp-link');
+          t.dataset.href = p.href + (line ? '#L' + line[1] : '');
+          t.title = p.href.replace(/^file:\/\//, '');
+        }
+        head.appendChild(t);
+      }
       if (p.intent && p.intent !== target) head.appendChild(h('span', 'intent', String(p.intent)));
       for (const m of Array.isArray(p.meta) ? p.meta : []) head.appendChild(h('span', 'meta', plainText(m)));      // took is in ms
       if (p.took) head.appendChild(h('span', 'ts-dim', Number(p.took) < 1000 ? Math.round(Number(p.took)) + 'ms' : fmtElapsed(Number(p.took))));

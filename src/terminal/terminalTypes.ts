@@ -165,6 +165,8 @@ export type IncomingMessage =
   | { type: 'omp2Image'; id: string; mime: string; data: string }
   /** The keyboard focus entered or left an OMP tab (context key ai-cli-diff-view.ompFocused). */
   | { type: 'ompFocus'; focused: boolean }
+  /** OMP tab: a link was clicked (file:// opens in the editor, #L<n> its line; http(s) outside). */
+  | { type: 'ompOpen'; id: string; href: string }
   | { type: 'getSettings' }
   | { type: 'updateSettings'; settings: TerminalSettingsPayload }
   | { type: 'installFont'; primary: string }

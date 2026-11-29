@@ -23,6 +23,8 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .tsp-clip { overflow: hidden; cursor: pointer; position: relative; }
 .tsp-clip.tsp-clip-open { max-height: none !important; }
 .tsp-code-path { font-size: 11px; opacity: .7; margin-bottom: 2px; }
+.tsp-md h1, .tsp-md h2, .tsp-md h3, .tsp-md h4 { font-size: 1.08em; margin: .7em 0 .3em; line-height: 1.35; }
+.tsp-md h1 { font-size: 1.2em; } .tsp-md h2 { font-size: 1.12em; }
 .tsp-md > :first-child { margin-top: 0; } .tsp-md > :last-child { margin-bottom: 0; }
 .tsp-md pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-textCodeBlock-background, rgba(128,128,128,.12)); overflow-x: auto; }
 .tsp-md code { font-family: var(--vscode-editor-font-family, monospace); }
@@ -170,6 +172,15 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .tsp-shell .sh-var { color: var(--vscode-terminal-ansiCyan, #11a8cd); }
 .tsp-shell .sh-flag { color: var(--vscode-terminal-ansiBlue, #2472c8); }
 .tsp-unknown { border-left: 2px dashed rgba(128,128,128,.4); padding-left: 6px; }
+.tsp-link { cursor: pointer; text-decoration: underline; text-decoration-color: var(--cs-fg-20, rgba(128,128,128,.4)); text-underline-offset: 2px; }
+.tsp-link:hover { color: var(--vscode-textLink-foreground); text-decoration-color: currentColor; }
+.tsp-ghost { color: var(--vscode-input-placeholderForeground); opacity: .8; }
+.tsp-elapsed-done { font-size: 11px; opacity: .7; font-variant-numeric: tabular-nums; }
+.tsp-agent-stats { font-size: 12px; color: var(--cs-fg-52, inherit); white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tsp-agent-head { flex-wrap: wrap; } .tsp-agent-head .chev { margin-left: auto; opacity: .6; }
+.tsp-badge.sub { background: var(--cs-fg-12, rgba(128,128,128,.2)); color: inherit; }
+.tsp-btn-key { margin-left: 6px; font-size: 10px; opacity: .75; border: 0; background: transparent; padding: 0; }
+.tsp-btn.v-primary .tsp-btn-key { color: inherit; }
 /* span styles */
 .ts-strong { font-weight: 700; } .ts-em { font-style: italic; } .ts-dim { opacity: .55; } .ts-muted { opacity: .7; }
 .ts-mono, .ts-path { font-family: var(--vscode-editor-font-family, monospace); }

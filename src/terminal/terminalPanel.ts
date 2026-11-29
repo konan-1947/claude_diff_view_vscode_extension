@@ -696,6 +696,9 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
         case 'closeSession':
           this.sessions.close(msg.id);
           return;
+        case 'ompOpen':
+          if (typeof msg.href === 'string') void this.openOmpLink(msg.href);
+          return;
         case 'ompFocus':
           void vscode.commands.executeCommand('setContext', 'ai-cli-diff-view.ompFocused', !!msg.focused);
           return;
@@ -1036,6 +1039,27 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
         }
       },
     });
+  }
+
+  /** A link clicked in an OMP tab: files open in the editor (at `#L<n>`), URLs in the browser. */
+  private async openOmpLink(href: string): Promise<void> {
+    try {
+      if (/^https?:/i.test(href)) {
+        await vscode.env.openExternal(vscode.Uri.parse(href));
+        return;
+      }
+      const m = /^(.*?)(?:#L(\d+))?$/.exec(href);
+      const target = m ? m[1] : href;
+      const line = m && m[2] ? Math.max(0, Number(m[2]) - 1) : undefined;
+      const uri = target.startsWith('file:') ? vscode.Uri.parse(target)
+        : vscode.Uri.file(path.isAbsolute(target) ? target : path.join(sessionCwd(), target));
+      const options: vscode.TextDocumentShowOptions = line !== undefined
+        ? { selection: new vscode.Range(line, 0, line, 0), preview: true }
+        : { preview: true };
+      await vscode.commands.executeCommand('vscode.open', uri, options);
+    } catch (err) {
+      void vscode.window.showErrorMessage('Could not open ' + href + ': ' + (err instanceof Error ? err.message : String(err)));
+    }
   }
 
   /**
