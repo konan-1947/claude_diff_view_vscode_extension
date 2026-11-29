@@ -1797,9 +1797,10 @@
       style.id = 'tsp-appearance';
       document.head.appendChild(style);
     }
-    // A zoomed box resolves its size in unzoomed px, then scales: size it 1/zoom so it still fills the pane.
+    // Chromium's standard zoom keeps inset: 0 filling the pane (as on the Claude UI iframe):
+    // only the content scales, so no size correction here.
     const z = a && a.zoom && a.zoom !== 1 ? Number(a.zoom) : 1;
-    const zoom = z !== 1 ? '.tsp-root { zoom: ' + z + '; right: auto; bottom: auto; width: ' + (100 / z) + '%; height: ' + (100 / z) + '%; }\n' : '';
+    const zoom = z !== 1 ? '.tsp-root { zoom: ' + z + '; }\n' : '';
     style.textContent = zoom + (css || '');
   }
 

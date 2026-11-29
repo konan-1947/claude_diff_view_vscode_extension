@@ -51,6 +51,7 @@ window.__AI_CLI_PREVIEW_LIBS__ = { marked: ${JSON.stringify(url('node_modules/ma
   const view = window.TspView.create({ id: 'preview', onInput() {}, onEvent() {}, onImage() {} });
   document.getElementById('pane').appendChild(view.el);
   view.apply({ t: 'reset', snap: ${snap} });
+  if (${JSON.stringify(process.env.ZOOM || '')}) window.TspView.setAppearance({ zoom: Number(${JSON.stringify(process.env.ZOOM || '1')}) }, '');
 </script></body></html>`;
 const htmlPath = outPng.replace(/\.png$/, '') + '.html';
 fs.writeFileSync(htmlPath, html);
