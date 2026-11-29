@@ -24,6 +24,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--out', required=True)
 ap.add_argument('--cwd')
 ap.add_argument('--steps')
+ap.add_argument('--report', action='store_true', help='at the end, list kind.prop pairs omp sent that tspView.js never reads')
 ap.add_argument('omp_args', nargs='*')
 args = ap.parse_args()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -63,6 +64,7 @@ def ins(lst, i, before):
     else: lst.append(i)
 def addtree(n, parent):
     nodes[n['id']] = {'k': n['k'], 'p': dict(n.get('p') or {}), 'c': [c['id'] for c in n.get('c') or []], 'parent': parent}
+    note_props(n['k'], n.get('p'))
     kindlog.setdefault(n['k'], n.get('p') or {})
     for c in n.get('c') or []: addtree(c, n['id'])
 def apply(op):
@@ -74,6 +76,7 @@ def apply(op):
         if node['id'] in nodes: remove(node['id'])
         addtree(node, parent); ins(nodes[parent]['c'], node['id'], before)
     elif v == 'set' and i in nodes:
+        note_props(nodes[i]['k'], op[2])
         for k, val in (op[2] or {}).items():
             if val is None: nodes[i]['p'].pop(k, None)
             else: nodes[i]['p'][k] = val
@@ -157,7 +160,26 @@ def run(c):
         open(D + '/dump-' + c['dump'] + '.txt', 'w').write('focus=' + str(focus) + '\n' + '\n'.join(out))
         json.dump(kindlog, open(D + '/kinds.json', 'w'), ensure_ascii=False, default=str)
     return bool(c.get('quit'))
+# kind -> prop -> (count, sample), from every add / set
+propseen = {}
+def note_props(kind, props):
+    d = propseen.setdefault(kind, {})
+    for k, v in (props or {}).items():
+        c, s = d.get(k, (0, v))
+        d[k] = (c + 1, s if s not in (None, '', [], {}) else v)
+def report():
+    view = open(os.path.join(ROOT, 'res', 'webview', 'omp2', 'tspView.js'), encoding='utf-8').read()
+    read = set(re.findall(r'\.([A-Za-z_][A-Za-z0-9_]*)\b', view))
+    print('\nprops omp sent that tspView.js never reads (kind.prop  count  sample):')
+    n = 0
+    for kind in sorted(propseen):
+        for prop, (c, s) in sorted(propseen[kind].items()):
+            if prop in read: continue
+            n += 1
+            print('  %s.%s  %d  %s' % (kind, prop, c, json.dumps(s, ensure_ascii=False)[:120]))
+    print('  (none)' if not n else '  %d in all' % n)
 def finish():
+    if args.report: report()
     extra = sorted(k for k in kindlog if k not in KINDS)
     print('kinds used:', ', '.join(sorted(kindlog)))
     print('not in KINDS:', ', '.join(extra) if extra else 'none')

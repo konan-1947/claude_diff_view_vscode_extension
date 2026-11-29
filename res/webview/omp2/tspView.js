@@ -16,6 +16,12 @@
     search: '⌕', trash: '🗑', tools: '⚒', signIn: '→', signOut: '←', compress: '⇲', list: '≡', sparkles: '✦',
     plugins: '⧉', appearance: '◐', interaction: '⌘', memory: '◎', files: '▤', shell: '❯', tasks: '☰', providers: '☁',
   };
+  /**
+   * Props omp sends that the view leaves alone on purpose (scripts/omp-tsp-probe.py --report
+   * lists any other unread prop): p.targetKind (read by the engine for edit/write snapshots),
+   * p.replayEpoch / p.liveOrigin / p.steps (omp's shell replay timeline), p.comment /
+   * p.comments / p.edit (plan-review document editing, driven by omp's own keys).
+   */
   /** omp spinner styles → frames (advanced every 100ms) */
   const SPINNER_FRAMES = {
     dots: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
@@ -717,7 +723,7 @@
         }
         case 'kbd': {
           const el = h('span', 'tsp-kbds');
-          (p.keys || []).forEach((k) => el.appendChild(h('kbd', 'tsp-kbd', String(k))));
+          (p.keys || []).forEach((k) => el.appendChild(h('kbd', 'tsp-kbd', keyLabel(k))));
           if (p.label) el.appendChild(spans(p.label));
           return { el };
         }
@@ -963,6 +969,45 @@
           const left = (Number(p.ttl) || 4000) - (Date.now() - toastSeen.get(n.id));
           if (left <= 0) el.style.display = 'none';
           else setTimeout(() => { el.style.display = 'none'; }, left);
+          return { el };
+        }
+        case 'doc': {
+          // A markdown document (plan review): edit / comment happen through omp's keys
+          const el = h('div', 'tsp-md tsp-doc');
+          renderMarkdown(el, p.text, () => rebuild(n.id));
+          return { el };
+        }
+        case 'buttons': {
+          // A button group (variant split: a main button and its menu)
+          const el = h('div', 'tsp-buttons' + (p.variant ? ' v-' + p.variant : ''));
+          return { el, box: el };
+        }
+        case 'menu': {
+          // A dropdown: the trigger toggles it open; an item is chosen with action <item id>
+          const el = h('span', 'tsp-menu' + (p.open ? ' open' : '') + (p.trigger ? ' t-' + p.trigger : ''));
+          const trig = h('button', 'tsp-menu-trigger');
+          trig.type = 'button';
+          if (p.label || p.text) trig.appendChild(spans(p.label || p.text));
+          trig.appendChild(icon(p.icon || 'chev'));
+          if (p.title) trig.title = plainText(p.title);
+          trig.addEventListener('click', (e) => { e.stopPropagation(); event({ ev: 'toggle', id: n.id, collapsed: p.open === true }); });
+          el.appendChild(trig);
+          if (p.open) {
+            const list = h('div', 'tsp-menu-list' + (p.align === 'end' ? ' end' : ''));
+            const flat = [];
+            (Array.isArray(p.items) ? p.items : []).forEach((it) => { if (it && Array.isArray(it.items)) { flat.push({ group: it.label }); it.items.forEach((x) => flat.push(x)); } else flat.push(it); });
+            for (const it of flat) {
+              if (!it) continue;
+              if (it.group != null) { list.appendChild(h('div', 'tsp-menu-group', plainText(it.group))); continue; }
+              const row = h('div', 'tsp-menu-item' + (it.id === p.active ? ' sel' : '') + (it.disabled ? ' off' : ''));
+              if (it.checked != null || it.radio != null) row.appendChild(h('span', 'chk', it.checked || it.radio ? '✓' : ''));
+              row.appendChild(spans(it.label, 'lbl'));
+              if (it.detail) row.appendChild(spans(it.detail, 'det'));
+              if (!it.disabled) row.addEventListener('click', (e) => { e.stopPropagation(); event({ ev: 'action', id: n.id, act: it.id }); });
+              list.appendChild(row);
+            }
+            el.appendChild(list);
+          }
           return { el };
         }
         case 'picker':

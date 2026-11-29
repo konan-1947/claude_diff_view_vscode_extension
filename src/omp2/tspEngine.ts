@@ -31,7 +31,7 @@ const TERN_VERSION = '0.9.36';
 const KINDS = ['col', 'row', 'card', 'section', 'rule', 'spacer', 'text', 'md', 'code', 'diff', 'ansi',
   'image', 'kv', 'stats', 'table', 'badge', 'kbd', 'icon', 'spinner', 'shimmer', 'elapsed', 'progress',
   'rate', 'list', 'item', 'tabs', 'editor', 'input', 'button', 'status', 'seg', 'overlay', 'toast', 'rows', 'picker', 'prefs',
-  'tool', 'checklist', 'agent', 'chart', 'meter', 'block', 'effort', 'scroll', 'message', 'shell'];
+  'tool', 'checklist', 'agent', 'chart', 'meter', 'block', 'effort', 'scroll', 'message', 'shell', 'doc', 'buttons', 'menu'];
 const FEATURES = ['blobs', 'settle', 'adopt', 'dock', 'reduce-motion', 'aside', 'scroll', 'styles', 'flow', 'font'];
 const CELL = { w: 8, h: 17 };
 /** Longest APC string kept while waiting for its terminator (Tern's own limit). */
