@@ -323,10 +323,9 @@ function ensureSelectedVisible() {
   // If the content is too short to scroll, return early to avoid blank padding
   if (contentH <= wrapperH + 1) return
 
-  // Current "scroll amount" (derived from the transform)
-  const contentRect = content.getBoundingClientRect()
-  const wrapperRect = wrapper.getBoundingClientRect()
-  const currentTop = wrapperRect.top - contentRect.top
+  // Current scroll amount, in layout px like offsetTop / clientHeight below
+  // (rects are zoomed px under the font-size zoom, so not derived from them)
+  const currentTop: number = scrollable.getScrollTop?.() ?? 0
 
   // Offset of the selected item relative to the content top
   let offsetTop = 0

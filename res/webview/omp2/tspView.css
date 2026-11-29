@@ -17,6 +17,7 @@
 .tsp-col, .tsp-row { min-width: 0; }
 .tsp-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tsp-nowrap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tsp-aligned { font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 12px); }
 .tsp-pre, .tsp-pre * { font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 12px); }
 .tsp-pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-textCodeBlock-background, rgba(128,128,128,.12)); }
@@ -38,7 +39,9 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .tsp-section > .tsp-card-head { font-weight: 600; opacity: .85; margin: 6px 0 2px; }
 .tsp-rule { border-top: 1px solid rgba(128,128,128,.3); margin: 4px 0; font-size: 11px; opacity: .7; }
 .tsp-icon { display: inline-block; min-width: 1em; text-align: center; opacity: .75; }
-.tsp-icon.codicon { font-size: 14px; line-height: inherit; vertical-align: -2px; }
+/* !important: codicon.css (.codicon[class*='codicon-'], loaded after this file) sets line-height 1, which leaves the icon
+   at the top of a tall text line beside it (a tip row, Update available); inheriting the line height centres it on the line */
+.tsp-icon.codicon { font-size: 14px; line-height: inherit !important; vertical-align: -2px; }
 .tsp-logo.builtin { font-weight: 700; color: var(--vscode-textLink-foreground); }
 .tsp-logo.big { font-size: 28px; line-height: 1; }
 .tsp-img { max-width: 100%; }
@@ -57,6 +60,8 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .tsp-item { display: flex; gap: 8px; align-items: baseline; padding: 3px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; }
 .tsp-item .lbl { flex: none; } .tsp-item .det { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; opacity: .7; } .tsp-item .val { flex: none; opacity: .6; }
 .tsp-item:hover { background: var(--vscode-list-hoverBackground); }
+/* the row lines its text up by baseline; an icon glyph sits on that baseline and looks raised, so it centres instead */
+.tsp-item > .tsp-icon { align-self: center; }
 .tsp-item.sel { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
 .tsp-item.off { opacity: .5; }
 .tsp-empty { opacity: .6; padding: 6px 8px; }
@@ -117,8 +122,8 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .pk-title { font-weight: 600; flex: none; }
 .pk-search { flex: 1; min-width: 0; padding: 3px 8px; border-radius: 4px; background: var(--vscode-input-background); white-space: pre; overflow: hidden; }
 .pk-search .ph { opacity: .55; }
-.pk-esc { font: inherit; font-size: 11px; border: 1px solid rgba(128,128,128,.4); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; padding: 1px 6px; }
-.pk-body { display: flex; min-height: 0; flex: 1; }
+.pk-esc { margin-left: auto; font: inherit; font-size: 11px; border: 1px solid rgba(128,128,128,.4); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; padding: 1px 6px; }
+.pk-body { display: flex; min-height: 0; flex: 1; overflow: hidden; }
 .pk-scopes { flex: none; width: 190px; overflow-y: auto; padding: 6px; border-right: 1px solid rgba(128,128,128,.2); font-size: 12px; }
 .pk-sgh { opacity: .6; font-size: 11px; margin: 8px 4px 2px; text-transform: uppercase; letter-spacing: .04em; }
 .pk-scope { display: flex; gap: 6px; padding: 2px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -137,7 +142,21 @@ pre.tsp-pre { padding: 6px 8px; border-radius: 4px; background: var(--vscode-tex
 .pk-mark { flex: none; width: 20px; height: 20px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; background: rgba(128,128,128,.25); }
 .pk-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .6; }
 .pk-pv { flex: none; width: 38%; max-width: 420px; overflow-y: auto; padding: 8px; border-left: 1px solid rgba(128,128,128,.2); }
-.pk-pv:empty { display: none; }
+.pk-pv:empty, .pk-pv:not(:has(*)) { display: none !important; }
+/* preview children one under the other: a title text and the mono id after it are inline spans */
+.pk-pv:not([hidden]) { display: flex; flex-direction: column; gap: 4px; }
+.pk-pv > * { min-width: 0; }
+/* format bar column: a 0..1 level */
+.pk-lvl { display: inline-block; width: 40px; height: 4px; border-radius: 2px; background: rgba(128,128,128,.3); overflow: hidden; }
+.pk-lvl .fill { display: block; height: 100%; background: currentColor; }
+/* narrow pane: the list keeps its room; the side preview goes first, then the scopes column stacks on top */
+@container (max-width: 640px) { .pk-pv { display: none !important; } .pk-scopes { width: 140px; } }
+@container (max-width: 460px) {
+  .pk-body { flex-direction: column; }
+  .pk-center { min-height: 0; }
+  .pk-center > :not(.pk-rows) { flex-shrink: 0; }
+  .pk-scopes { width: auto; max-height: min(30vh, 170px); border-right: 0; border-bottom: 1px solid rgba(128,128,128,.2); }
+}
 .pk-bar { display: flex; gap: 6px; padding: 6px 10px; border-top: 1px solid rgba(128,128,128,.25); flex-wrap: wrap; }
 .pk-bar .fill { flex: 1; }
 /* settings sheet */
@@ -251,6 +270,8 @@ mark.pk-hit { background: transparent; color: var(--vscode-textLink-foreground);
 .tsp-tabs.v-underline .tsp-tab.on { background: none; color: inherit; box-shadow: inset 0 -2px 0 var(--vscode-focusBorder); border-radius: 0; }
 .tsp-kv.l-inline { display: flex; flex-wrap: wrap; gap: 2px 14px; } .tsp-kv.l-inline .k { opacity: .7; }
 .tsp-table th.grow, .tsp-table td.grow { width: 100%; }
+/* the fixed columns keep their content on one line (a key list: up down left right); the grow column takes the rest */
+.tsp-table:has(.grow) td:not(.grow), .tsp-table:has(.grow) th:not(.grow) { white-space: nowrap; }
 /* plan review document, button groups, menus, tool approval */
 /* plan review: the document scrolls, its dock (Approve / Save / Cancel) and hints stay in view */
 .tsp-overlay[data-role="omp.overlay.planReview"] .tsp-overlay-panel { display: flex; flex-direction: column; height: 82vh; max-height: 82vh; overflow: hidden; }
@@ -317,6 +338,10 @@ mark.pk-hit { background: transparent; color: var(--vscode-textLink-foreground);
 .tsp-dock { padding: 4px var(--tsp-pad-x) 10px; border-top: 0; gap: 6px; }
 .tsp-pre, .tsp-pre *, .tsp-rows, .tsp-md code { font-size: calc(var(--cs-font-size) - 1px); line-height: 18px; }
 pre.tsp-pre { border-radius: 6px; padding: 6px 10px; }
+/* controls keep their own line height: Settings → line height is for text rows, and inherited it makes a badge,
+   a key or a tab taller than the fixed-height button or tab strip around it */
+.tsp-btn, .tsp-tab, .tsp-badge, .tsp-kbd, .tsp-kbds { line-height: 18px; }
+.tsp-kbd, .tsp-badge { line-height: 16px; }
 .tsp-md pre { border-radius: 6px; }
 
 /* user message: right-aligned bubble; copy / rewind under it, shown on hover */
@@ -380,7 +405,7 @@ pre.tsp-pre { border-radius: 6px; padding: 6px 10px; }
 [data-role="omp.editor"] > [data-role="omp.composer.line"] { order: 1; flex: 1 0 100%; }
 [data-role="omp.editor"] > [data-role="omp.composer.bar"] { display: contents !important; }
 [data-role="omp.composer.bar"] > * { order: 2; }
-[data-role="omp.editor"] > [data-role="omp.composer.context"] { order: 3; }
+[data-role="omp.editor"] > [data-role="omp.composer.context"] { order: 3; margin-left: auto; }
 [data-role="omp.composer.bar"] > [data-role="omp.composer.send"], [data-role="omp.composer.bar"] > [data-role="omp.composer.stop"] { order: 4; }
 [data-role="omp.composer.extras"] { flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .tsp-col[data-role="omp.editor"] .tsp-focus { outline: none; }
@@ -451,6 +476,77 @@ kbd[data-role="omp.composer.send"], .tsp-kbds[data-role="omp.composer.send"] {
 /* notices, overlays and pickers share the input's radius */
 [data-role^="omp.notice"] { font-size: 13px; color: var(--cs-fg-74); }
 .tsp-overlay-panel, .pk-sheet, .tsp-prefs { border-radius: var(--cs-radius-xl); border-color: var(--cs-fg-20); }
+/* slash / @ completion: a compact popup over the composer's left edge, not a bar across the whole pane */
+.tsp-overlay.anchored[data-role="omp.autocomplete"] { left: var(--tsp-pad-x, 12px); right: var(--tsp-pad-x, 12px); bottom: calc(var(--tsp-editor-top, var(--tsp-dock-h, 90px)) + 6px); }
+.tsp-overlay.anchored[data-role="omp.autocomplete"] .tsp-overlay-panel { width: min(480px, 100%); padding: 4px; border-radius: var(--cs-radius-lg); box-shadow: 0 4px 16px rgba(0,0,0,.14); }
+[data-role="omp.autocomplete"] .tsp-list { scroll-padding: 4px 0; }
+[data-role="omp.autocomplete"] .tsp-item { line-height: 20px; padding: 4px 8px; gap: 6px; font-size: 13px; border-radius: 6px; }
+[data-role="omp.autocomplete"] .tsp-item .det { font-size: 12px; }
+[data-role="omp.autocomplete"] .tsp-item .val { font-size: 11px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
 .tsp-prefs { border-radius: var(--cs-radius-xl) 0 0 var(--cs-radius-xl); }
 .tsp-toast { border-radius: var(--cs-radius-lg); font-size: 13px; }
 .tsp-card[data-role="omp.welcome"] { border: 0; padding: 4px 0; color: var(--cs-fg-60); }
+/* name + version sit as one block beside the logo, not spread by the chat line height */
+[data-role="omp.welcome.mark"] { line-height: 1.35; }
+
+/* /git app: diff on the left, changes + commit on the right, filling the transcript area */
+.tsp-row[data-role="omp.app.git"] { flex-wrap: nowrap !important; align-items: stretch !important; gap: 0 !important; flex: 1 1 auto; min-height: 0; width: 100%; max-width: none !important; }
+/* an app takes the whole width, not the chat column */
+.tsp-main:has(> * > [data-role="omp.app.git"]), .tsp-main:has(> [data-role="omp.app.git"]) { overflow: hidden; padding-left: var(--cs-edge, 14px); padding-right: var(--cs-edge, 14px); }
+.tsp-main > .tsp-col:has(> [data-role="omp.app.git"]) { flex: 1 1 auto; min-height: 0; }
+[data-role="omp.app.git.main"] { flex: 1 1 auto; min-width: 0; min-height: 0; padding-right: 10px; }
+[data-role="omp.app.git.main"] > .tsp-diff { flex: 1 1 auto; min-height: 0; overflow: auto; flex-shrink: 1 !important; }
+[data-role="omp.app.git.side"] { flex: 0 0 300px; min-width: 0; overflow-y: auto; padding-left: 10px; border-left: 1px solid var(--cs-fg-12, rgba(128,128,128,.25)); }
+[data-role="omp.app.git.bar"] { flex-wrap: wrap; row-gap: 4px !important; }
+[data-role="omp.app.git.tools"] { flex-wrap: wrap; }
+[data-role="omp.app.git.tools"] .tsp-btn, [data-role="omp.app.git.tools"] .tsp-tabs, [data-role="omp.app.git"] .tsp-tab { height: 24px; box-sizing: border-box; }
+[data-role="omp.app.git.tools"] .tsp-tabs, [data-role="omp.app.git.head"] .tsp-tabs { padding: 1px; align-items: center; align-self: center; }
+[data-role="omp.app.git"] .tsp-tab { padding: 0 8px; font-size: 12px; }
+[data-role="omp.app.ibtn"] { width: 24px; justify-content: center; padding: 0 !important; border-color: transparent !important; background: transparent !important; }
+[data-role="omp.app.ibtn"]:hover, [data-role="omp.app.qbtn"]:hover { background: var(--vscode-toolbar-hoverBackground, var(--cs-fg-8, rgba(128,128,128,.15))) !important; }
+[data-role="omp.app.qbtn"] { height: 22px; padding: 0 8px; font-size: 12px; border-color: transparent; background: transparent; }
+[data-role="omp.app.git"] .tsp-btn { font-size: 12px; }
+[data-role="omp.app.git.files"] .tsp-item { padding: 2px 6px; align-items: center; }
+[data-role="omp.app.git.files"] .tsp-item .hint { margin-left: auto; opacity: .7; font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; }
+[data-role$="-d1"] { padding-left: 22px !important; } [data-role$="-d2"] { padding-left: 38px !important; } [data-role$="-d3"] { padding-left: 54px !important; }
+[data-role$="-d4"] { padding-left: 70px !important; } [data-role$="-d5"] { padding-left: 86px !important; } [data-role$="-d6"] { padding-left: 102px !important; }
+[data-role^="omp.app.git.sechead"] > .tsp-row:first-child { cursor: pointer; }
+[data-role="omp.app.git.summary"], [data-role="omp.app.git.body"] { display: block; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--vscode-input-border, var(--cs-fg-20, rgba(128,128,128,.35))); background: var(--vscode-input-background); cursor: text; }
+[data-role="omp.app.git.body"] { min-height: 3.2em; }
+[data-role="omp.app.git.toggle"] { cursor: pointer; }
+/* split diff: two columns, a hunk header across both */
+.tsp-diff.d-split .tsp-pre { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; }
+.tsp-diff.d-split .d-old { border-right: 1px solid var(--cs-fg-12, rgba(128,128,128,.25)); }
+.tsp-diff.d-split .d-full { grid-column: 1 / -1; }
+.tsp-diff .d-empty { background: var(--cs-fg-4, rgba(128,128,128,.06)); padding: 0 6px; }
+.tsp-diff.d-nowrap .tsp-pre { white-space: pre; overflow-wrap: normal; }
+.tsp-diff.d-split.d-nowrap .tsp-pre > div { overflow: hidden; text-overflow: clip; }
+@container (max-width: 700px) {
+  .tsp-row[data-role="omp.app.git"] { flex-direction: column !important; overflow-y: auto; }
+  [data-role="omp.app.git.main"] { padding-right: 0; flex: none; }
+  [data-role="omp.app.git.main"] > .tsp-diff { flex: none; max-height: 60vh; }
+  [data-role="omp.app.git.side"] { flex: none; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--cs-fg-12, rgba(128,128,128,.25)); overflow: visible; }
+  .tsp-diff.d-split .tsp-pre { grid-template-columns: minmax(0, 1fr); }
+  .tsp-diff.d-split .d-empty { display: none; }
+  .tsp-diff.d-split .d-ctx.d-new { display: none; }
+}
+
+/* error card actions (Retry F5, Copy error, Switch model): clickable rows drawn as small buttons */
+[data-role="omp.error.actions"] { gap: 6px !important; flex-wrap: wrap !important; margin-top: 4px; }
+[data-role="omp.error.action"] { align-items: center; padding: 1px 8px; border-radius: 4px; border: 1px solid var(--cs-fg-20, rgba(128,128,128,.35)); color: var(--vscode-foreground); cursor: pointer; }
+[data-role="omp.error.action"]:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.15)); }
+
+/* /git toolbar rows: omp sends them without wrap, but a narrow pane needs them to wrap (inline nowrap from flex()) */
+[data-role="omp.app.git.bar"], [data-role="omp.app.git.tools"] { flex-wrap: wrap !important; }
+[data-role="omp.app.git.where"] { flex: 1 1 auto; min-width: 0; }
+[data-role="omp.app.git.stat"] { white-space: nowrap; flex: none; }
+[data-role="omp.app.git"] .tsp-tabs { flex-wrap: nowrap; flex: none; }
+[data-role="omp.app.git"] .tsp-btn { white-space: nowrap; flex: none; }
+
+/* rows do not wrap: the fixed parts (buttons, tabs, badges, keys, icons, meters) keep their size, text gives way
+   but only between words (omp sets shrink itself where a part may shrink further) */
+.tsp-row > :not(.tsp-text):not(.tsp-row):not(.tsp-col):not(.tsp-editor) { flex-shrink: 0; }
+.tsp-row > .tsp-text:not(.tsp-nowrap) { min-width: auto; overflow-wrap: break-word; }
+
+/* a medium meter (quota bars) gives way in a narrow pane */
+.tsp-meter.sz-md .bar { width: clamp(40px, 22cqw, 120px); }

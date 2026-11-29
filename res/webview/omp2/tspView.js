@@ -67,7 +67,15 @@
     }));
     return monacoLoading;
   }
-  let monacoThemed = false;
+  let monacoTheme = '';
+  /** colorize() paints with Monaco's current theme: follow the VS Code theme kind (diffs and code alike),
+   *  unless a real editor in this webview owns the theme. */
+  function themeMonaco(monaco) {
+    if (document.querySelector('.monaco-editor')) return;
+    const b = document.body.classList;
+    const t = b.contains('vscode-high-contrast') ? 'hc-black' : b.contains('vscode-light') ? 'vs' : 'vs-dark';
+    if (t !== monacoTheme) { monaco.editor.setTheme(t); monacoTheme = t; }
+  }
   /** Replaces a <pre>'s text with Monaco-coloured lines (numbered when asked). */
   function colorize(pre, text, lang, numbers) {
     const id = LANG_ALIAS[String(lang || '').toLowerCase()] || String(lang || '').toLowerCase();
@@ -78,16 +86,12 @@
     }
     if (!id || id === 'text' || id === 'plaintext' || text.length > 200000) return;
     loadMonaco().then((monaco) => {
-      if (!monacoThemed && !document.querySelector('.monaco-editor')) {
-        // Only when no editor set one already (they all pick from the same VS Code theme kind)
-        const b = document.body.classList;
-        monaco.editor.setTheme(b.contains('vscode-high-contrast') ? 'hc-black' : b.contains('vscode-light') ? 'vs' : 'vs-dark');
-      }
-      monacoThemed = true;
+      themeMonaco(monaco);
       return monaco.editor.colorize(text, id, { tabSize: 4 });
     }).then((html) => {
       if (!html || !pre.isConnected) return;
-      const lines = html.split(/<br\/?>/);
+      // colorize writes spaces as &nbsp;, which leaves no wrap point: lines would break mid-word
+      const lines = nbspToSpace(html).split(/<br\/?>/);
       pre.textContent = '';
       lines.forEach((lineHtml, i) => {
         if (i === lines.length - 1 && !lineHtml) return;
@@ -101,13 +105,15 @@
     }).catch(() => {});
   }
 
+  function nbspToSpace(html) { return String(html || '').replace(/&nbsp;|&#160;|\u00a0/g, ' '); }
+
   /** Diff rows coloured by the file's language: the code after each +/-/space prefix, @@ lines left as they are. */
   function colorizeDiff(rowEls, lines, lang) {
     const id = LANG_ALIAS[lang] || lang;
     if (!id || lines.length > 4000) return;
     const code = lines.map((l) => (l.startsWith('@@') ? '' : l.slice(1))).join('\n');
-    loadMonaco().then((monaco) => monaco.editor.colorize(code, id, { tabSize: 4 })).then((html) => {
-      const parts = String(html || '').split(/<br\/?>/);
+    loadMonaco().then((monaco) => { themeMonaco(monaco); return monaco.editor.colorize(code, id, { tabSize: 4 }); }).then((html) => {
+      const parts = nbspToSpace(String(html || '')).split(/<br\/?>/);
       rowEls.forEach((row, i) => {
         if (!row.isConnected || lines[i].startsWith('@@') || parts[i] == null) return;
         row.textContent = lines[i].charAt(0) || ' ';
@@ -348,6 +354,8 @@
       if (n.p.title && !n.el.title && typeof n.p.title === 'string') n.el.title = n.p.title;
       if (n.p.grow) n.el.style.flexGrow = String(n.p.grow);
       if (n.p.shrink != null) n.el.style.flexShrink = String(n.p.shrink);
+      // a row omp lets shrink clips what no longer fits instead of drawing it over its neighbours
+      if (n.p.shrink && n.k === 'row') n.el.style.overflow = 'hidden';
       if (n.p.min && typeof n.p.min === 'object') {
         const u = (v) => (typeof v === 'number' ? v + 'px' : String(v));
         if (n.p.min.w != null) n.el.style.minWidth = u(n.p.min.w);
@@ -614,7 +622,8 @@
       el.style.gap = GAP[p.gap] ?? (dir === 'row' ? '6px' : '4px');
       if (p.align) el.style.alignItems = p.align === 'start' ? 'flex-start' : p.align === 'end' ? 'flex-end' : p.align;
       if (p.justify) el.style.justifyContent = p.justify === 'start' ? 'flex-start' : p.justify === 'end' ? 'flex-end' : p.justify === 'between' ? 'space-between' : p.justify;
-      if (dir === 'row' && p.wrap !== false) el.style.flexWrap = 'wrap';
+      // TSP rows stay on one line unless omp asks for wrap: true (chips, toolbars)
+      if (dir === 'row') el.style.flexWrap = p.wrap === true ? 'wrap' : 'nowrap';
     }
 
     function textBlock(cls, text, p, ansi) {
@@ -705,6 +714,8 @@
           if (p.spans) el.appendChild(spans(p.spans));
           else el.textContent = String(p.text ?? '');
           if (p.wrap === 'none' || p.truncate) el.classList.add('tsp-nowrap');
+          // Text laid out in columns with runs of spaces (omp's /mcp help) only lines up in a monospace font
+          if (/\n/.test(el.textContent) && /\S {3,}\S/.test(el.textContent)) el.classList.add('tsp-aligned');
           // lines: clamp to that many lines
           if (p.lines > 0 && p.wrap !== 'none') { el.classList.add('tsp-clamp'); el.style.webkitLineClamp = String(p.lines); }
           // shimmer palette: low / mid / high style tokens of the moving highlight
@@ -769,8 +780,35 @@
             }
           } else if (p.text) lines.push(...String(p.text).split('\n'));
           const rowEls = [];
+          const cls = (l) => (l.startsWith('+') ? 'd-add' : l.startsWith('-') ? 'd-del' : l.startsWith('@@') ? 'd-hunk' : 'd-ctx');
+          if (p.wrap === false) el.classList.add('d-nowrap');
+          if (p.mode === 'split') {
+            // split: old on the left, new on the right; a run of - lines pairs with the + run after it
+            el.classList.add('d-split');
+            const cells = [];
+            const cell = (l, side) => {
+              const c = h('div', (l == null ? 'd-empty' : cls(l)) + ' d-' + side, l == null ? ' ' : (l || ' '));
+              pre.appendChild(c);
+              if (l != null) cells.push([c, l]);
+            };
+            for (let i = 0; i < lines.length;) {
+              const l = lines[i];
+              if (l.startsWith('@@')) { const r = h('div', 'd-hunk d-full', l); pre.appendChild(r); i++; continue; }
+              if (l.startsWith('-') || l.startsWith('+')) {
+                const dels = [], adds = [];
+                while (i < lines.length && lines[i].startsWith('-')) dels.push(lines[i++]);
+                while (i < lines.length && lines[i].startsWith('+')) adds.push(lines[i++]);
+                for (let k = 0; k < Math.max(dels.length, adds.length); k++) { cell(dels[k], 'old'); cell(adds[k], 'new'); }
+                continue;
+              }
+              cell(l, 'old'); cell(l, 'new'); i++;
+            }
+            el.appendChild(pre);
+            colorizeDiff(cells.map((c) => c[0]), cells.map((c) => c[1]), langOfPath(p.path));
+            return { el };
+          }
           for (const l of lines) {
-            const row = h('div', l.startsWith('+') ? 'd-add' : l.startsWith('-') ? 'd-del' : l.startsWith('@@') ? 'd-hunk' : 'd-ctx', l || ' ');
+            const row = h('div', cls(l), l || ' ');
             pre.appendChild(row);
             rowEls.push(row);
           }
@@ -867,11 +905,17 @@
         case 'item': {
           const list = nodes.get(n.parent);
           const el = h('div', 'tsp-item');
-          if (list && list.p.selected === n.id) el.classList.add('sel');
+          if (list && list.p.selected === n.id) {
+            el.classList.add('sel');
+            // arrow keys move the selection past the visible rows: keep it in view (block nearest scrolls only the list)
+            requestAnimationFrame(() => { if (el.isConnected) try { el.scrollIntoView({ block: 'nearest' }); } catch (_) {} });
+          }
           if (p.icon) el.appendChild(icon(p.icon));
           el.appendChild(spans(p.label, 'lbl'));
           if (p.detail) el.appendChild(spans(p.detail, 'det'));
           if (p.value) el.appendChild(spans(p.value, 'val'));
+          // hint: a short tag after the label (git status letter: M, A, ?)
+          if (p.hint) el.appendChild(spans(p.hint, 'hint'));
           if (p.disabled) el.classList.add('off');
           const listId = list ? list.id : n.id;
           el.addEventListener('click', (e) => {
@@ -885,7 +929,6 @@
         case 'editor': case 'input': {
           const el = h('div', 'tsp-editor');
           const text = String(p.text ?? '');
-          if (!text && p.placeholder && !p.ghost) el.appendChild(spans(p.placeholder, 'ph'));
           const focused = focusId === n.id;
           const cur = Math.max(0, Math.min(text.length, p.cursor ?? text.length));
           // decor: styled ranges ({from, to, s}), e.g. an attached image's " #1 " token.
@@ -903,6 +946,8 @@
             if (!d) el.appendChild(document.createTextNode(chunk));
             else el.appendChild(h('span', 'tsp-decor ' + String(d.s || '').split(/\s+/).filter(Boolean).map((t) => 'ts-' + t).join(' '), chunk));
           }
+          // placeholder after the caret: an empty input has its caret at the start, as in a real text box
+          if (!text && p.placeholder && !p.ghost) el.appendChild(spans(p.placeholder, 'ph'));
           // ghost: omp's suggestion for what to type next, after the text
           if (p.ghost && cur === text.length) el.appendChild(h('span', 'tsp-ghost', plainText(p.ghost)));
           el.addEventListener('click', () => event({ ev: 'focus', id: n.id }));
@@ -1237,11 +1282,12 @@
       if (p.query != null) {
         const q = h('div', 'pk-search');
         const query = String(p.query);
-        if (!query) q.appendChild(h('span', 'ph', p.placeholder || ('Search ' + (p.noun || 'items') + '…')));
         const cur = Math.max(0, Math.min(query.length, p.cursor ?? query.length));
         q.appendChild(document.createTextNode(query.slice(0, cur)));
         if (!p.focus || p.focus === 'list') q.appendChild(h('span', 'tsp-caret'));
         q.appendChild(document.createTextNode(query.slice(cur)));
+        // placeholder after the caret, so an empty search box shows its caret at the start
+        if (!query) q.appendChild(h('span', 'ph', p.placeholder || ('Search ' + (p.noun || 'items') + '…')));
         head.appendChild(q);
       }
       // total: how many items exist (the list may show fewer, filtered or paged)
@@ -1314,7 +1360,15 @@
         if (columns.length) {
           for (const col of columns) {
             const v = it.facts ? it.facts[col.id] : undefined;
-            const cell = spans(v == null ? '' : formatFact(v, col.format), 'pk-fact' + (col.format === 'dim' ? ' ts-dim' : ''));
+            // format bar: a 0..1 level drawn as a small bar (thinking level depth), not the raw number
+            const cell = col.format === 'bar' && typeof v === 'number'
+              ? h('span', 'pk-fact pk-lvl')
+              : spans(v == null ? '' : formatFact(v, col.format), 'pk-fact' + (col.format === 'dim' ? ' ts-dim' : ''));
+            if (cell.classList.contains('pk-lvl')) {
+              const fill = h('span', 'fill');
+              fill.style.width = Math.round(Math.max(0, Math.min(1, v)) * 100) + '%';
+              cell.appendChild(fill);
+            }
             cell.dataset.priority = String(col.priority || 1);
             row.appendChild(cell);
           }
@@ -1601,6 +1655,9 @@
       }
       if (stick || atBottom) mainEl.scrollTop = mainEl.scrollHeight;
       root.style.setProperty('--tsp-dock-h', dockEl.offsetHeight + 'px');
+      // completion popups sit right over the input frame, not over the whole dock (todos, hints above it)
+      const editorEl = dockEl.querySelector('[data-role="omp.editor"]');
+      if (editorEl) root.style.setProperty('--tsp-editor-top', Math.max(0, root.getBoundingClientRect().bottom - editorEl.getBoundingClientRect().top) + 'px');
       layerEl.classList.toggle('has-content', layerEl.childElementCount > 0 && Array.from(layerEl.children).some((c) => c.style.display !== 'none'));
     }
 

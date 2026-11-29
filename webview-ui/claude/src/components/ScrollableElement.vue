@@ -192,9 +192,12 @@ const horizontalSliderStyle = computed((): CSSProperties => {
 const updateDimensions = () => {
   if (!contentWrapper.value || !contentContainer.value) return
 
-  const wrapperRect = contentWrapper.value.getBoundingClientRect()
-  clientHeight.value = wrapperRect.height
-  clientWidth.value = wrapperRect.width
+  // Layout px (clientHeight / scrollHeight / offset*), the same unit as the
+  // translate3d below. getBoundingClientRect() is in zoomed px when a CSS
+  // zoom is set (the Claude UI font size zooms the document root), so mixing
+  // the two made the list clamp short of its end and lose the selected row.
+  clientHeight.value = contentWrapper.value.clientHeight
+  clientWidth.value = contentWrapper.value.clientWidth
 
   // Get the actual content size, taking children into account
   let actualHeight = contentContainer.value.scrollHeight
@@ -205,15 +208,19 @@ const updateDimensions = () => {
   if (children.length > 0) {
     let maxHeight = 0
     let maxWidth = 0
+    const containerRect = contentContainer.value.getBoundingClientRect()
+    // rects are zoomed px: divide by the zoom to get layout px
+    const scale = contentContainer.value.offsetHeight > 0
+      ? containerRect.height / contentContainer.value.offsetHeight
+      : 1
 
     for (let i = 0; i < children.length; i++) {
       const child = children[i] as HTMLElement
       const childRect = child.getBoundingClientRect()
-      const containerRect = contentContainer.value.getBoundingClientRect()
 
       // Compute the child's position relative to the container
-      const childBottom = childRect.bottom - containerRect.top
-      const childRight = childRect.right - containerRect.left
+      const childBottom = (childRect.bottom - containerRect.top) / (scale || 1)
+      const childRight = (childRect.right - containerRect.left) / (scale || 1)
 
       maxHeight = Math.max(maxHeight, childBottom)
       maxWidth = Math.max(maxWidth, childRight)
@@ -411,7 +418,9 @@ const scrollTo = (top: number, left = 0, options?: ScrollBehaviorOptions) => {
 }
 
 defineExpose({
-  scrollTo
+  scrollTo,
+  /** Current vertical scroll in layout px */
+  getScrollTop: () => scrollTop.value
 })
 </script>
 

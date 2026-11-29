@@ -333,9 +333,9 @@ function ensureSelectedVisible() {
   const contentH = content.scrollHeight
   if (contentH <= wrapperH + 1) return
 
-  const contentRect = content.getBoundingClientRect()
-  const wrapperRect = wrapper.getBoundingClientRect()
-  const currentTop = wrapperRect.top - contentRect.top
+  // Current scroll in layout px, like offsetTop / clientHeight (rects are
+  // zoomed px under the font-size zoom)
+  const currentTop: number = scrollable.getScrollTop?.() ?? 0
 
   // offsetTop of the selected item relative to content
   let offsetTop = 0

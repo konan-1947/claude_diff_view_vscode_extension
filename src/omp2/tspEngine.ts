@@ -64,6 +64,10 @@ export class TspEngine implements vscode.Disposable {
   private sf: string | null = null;
   private nodes = new Map<string, TspNode>();
   private focus: string | null = null;
+  /** Other open surfaces (omp's /git app opens its own beside the chat), by id; the shown one is in nodes/focus. */
+  private docs = new Map<string, { nodes: Map<string, TspNode>; focus: string | null }>();
+  /** Open surface ids, oldest first: closing the shown one goes back to the one before it. */
+  private open: string[] = [];
   private blobs = new Map<string, { mime: string; data: string }>();
   private cols: number;
   private rows: number;
@@ -114,6 +118,8 @@ export class TspEngine implements vscode.Disposable {
     this.sf = null;
     this.nodes.clear();
     this.focus = null;
+    this.docs.clear();
+    this.open = [];
     this.written.clear();
     this._onMessage.fire({ t: 'reset', snap: this.snapshot() });
     const env = { ...getFreshEnv() };
@@ -289,29 +295,56 @@ export class TspEngine implements vscode.Disposable {
           this.send('r', { r: 'blobs', have: ids.filter((id) => this.blobs.has(id)) });
         }
         return;
-      case 'o':
-        if (this.sf !== body.id) {
-          this.sf = typeof body.id === 'string' ? body.id : null;
-          this.nodes.clear();
-          this.focus = null;
-          this._onMessage.fire({ t: 'reset', snap: this.snapshot() });
-        }
-        return;
-      case 'f': {
-        const ops: unknown[][] = Array.isArray(body.ops) ? body.ops : [];
-        for (const op of ops) {
-          try { this.apply(op); } catch { /* one bad op never drops the frame */ }
-        }
-        if (body.sf !== undefined) this.send('e', { ev: 'ack', sf: body.sf, s: body.s });
-        this._onMessage.fire({ t: 'ops', ops });
+      case 'o': {
+        const id = typeof body.id === 'string' ? body.id : null;
+        if (!id) return;
+        this.open = this.open.filter((x) => x !== id).concat(id);
+        // adopt: omp reopens a surface it stopped with keep, sending only what changed since
+        const kept = body.adopt ? (id === this.sf ? { nodes: this.nodes, focus: this.focus } : this.docs.get(id)) : undefined;
+        if (this.sf && this.sf !== id) this.docs.set(this.sf, { nodes: this.nodes, focus: this.focus });
+        this.docs.delete(id);
+        this.sf = id;
+        this.nodes = kept ? kept.nodes : new Map();
+        this.focus = kept ? kept.focus : null;
+        this._onMessage.fire({ t: 'reset', snap: this.snapshot() });
         return;
       }
-      case 'x':
-        if (body.id === this.sf && body.keep === false) {
-          this.nodes.clear();
-          this._onMessage.fire({ t: 'reset', snap: this.snapshot() });
+      case 'f': {
+        const ops: unknown[][] = Array.isArray(body.ops) ? body.ops : [];
+        const other = typeof body.sf === 'string' && body.sf !== this.sf ? body.sf : undefined;
+        if (other) {
+          // a frame for a surface not shown (the chat behind /git): keep its document up to date
+          const shown = { nodes: this.nodes, focus: this.focus };
+          const doc = this.docs.get(other) ?? { nodes: new Map<string, TspNode>(), focus: null };
+          this.nodes = doc.nodes; this.focus = doc.focus;
+          for (const op of ops) {
+            try { this.apply(op); } catch { /* one bad op never drops the frame */ }
+          }
+          this.docs.set(other, { nodes: this.nodes, focus: this.focus });
+          this.nodes = shown.nodes; this.focus = shown.focus;
+        } else {
+          for (const op of ops) {
+            try { this.apply(op); } catch { /* one bad op never drops the frame */ }
+          }
         }
+        if (body.sf !== undefined) this.send('e', { ev: 'ack', sf: body.sf, s: body.s });
+        if (!other) this._onMessage.fire({ t: 'ops', ops });
         return;
+      }
+      case 'x': {
+        if (body.keep !== false) return; // stopped but kept: omp may adopt it again
+        this.open = this.open.filter((x) => x !== body.id);
+        if (body.id !== this.sf) { this.docs.delete(body.id); return; }
+        // the shown surface closed: back to the one opened before it (the chat after /git)
+        const prev = [...this.open].reverse().find((x) => this.docs.has(x));
+        const doc = prev ? this.docs.get(prev)! : undefined;
+        if (prev) this.docs.delete(prev);
+        this.sf = prev ?? null;
+        this.nodes = doc ? doc.nodes : new Map();
+        this.focus = doc ? doc.focus : null;
+        this._onMessage.fire({ t: 'reset', snap: this.snapshot() });
+        return;
+      }
       default:
         return; // s (stylesheets) and t (obsolete) are not drawn
     }
