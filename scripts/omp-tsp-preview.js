@@ -41,10 +41,11 @@ const html = `<!doctype html><html><head><meta charset="utf-8">
 <style>:root{${Object.entries(theme).map(([k, v]) => k + ':' + v).join(';')}} html,body{margin:0;height:100%;background:var(--vscode-sideBar-background);color:var(--vscode-foreground);font-family:var(--vscode-font-family);font-size:13px}
 .term-pane{position:absolute;inset:0}</style>
 <link rel="stylesheet" href="${url('res/webview/omp2/tspView.css')}">
-<script>window.__AI_CLI_PREVIEW_LIBS__ = { marked: ${JSON.stringify(url('node_modules/marked/lib/marked.umd.js'))}, dompurify: ${JSON.stringify(url('node_modules/dompurify/dist/purify.min.js'))} };</script>
+<script>window.__AI_CLI_MONACO_BASE__ = ${JSON.stringify(url('node_modules/monaco-editor/min/vs'))};
+window.__AI_CLI_PREVIEW_LIBS__ = { marked: ${JSON.stringify(url('node_modules/marked/lib/marked.umd.js'))}, dompurify: ${JSON.stringify(url('node_modules/dompurify/dist/purify.min.js'))} };</script>
 <script src="${url('res/webview/preview/libs.js')}"></script>
 <script src="${url('res/webview/omp2/tspView.js')}"></script>
-</head><body><div class="term-pane omp2" id="pane"></div>
+</head><body class="${dark ? 'vscode-dark' : 'vscode-light'}"><div class="term-pane omp2" id="pane"></div>
 <script>
   const view = window.TspView.create({ id: 'preview', onInput() {}, onEvent() {}, onImage() {} });
   document.getElementById('pane').appendChild(view.el);
@@ -53,5 +54,5 @@ const html = `<!doctype html><html><head><meta charset="utf-8">
 const htmlPath = outPng.replace(/\.png$/, '') + '.html';
 fs.writeFileSync(htmlPath, html);
 execFileSync('google-chrome', ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--allow-file-access-from-files',
-  '--virtual-time-budget=3000', '--window-size=' + width + ',' + height, '--screenshot=' + path.resolve(outPng), 'file://' + path.resolve(htmlPath)], { stdio: 'ignore' });
+  '--virtual-time-budget=6000', '--window-size=' + width + ',' + height, '--screenshot=' + path.resolve(outPng), 'file://' + path.resolve(htmlPath)], { stdio: 'ignore' });
 console.log(path.resolve(outPng));

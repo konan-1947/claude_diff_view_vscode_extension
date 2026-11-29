@@ -16,6 +16,102 @@
     search: '⌕', trash: '🗑', tools: '⚒', signIn: '→', signOut: '←', compress: '⇲', list: '≡', sparkles: '✦',
     plugins: '⧉', appearance: '◐', interaction: '⌘', memory: '◎', files: '▤', shell: '❯', tasks: '☰', providers: '☁',
   };
+  /** omp spinner styles → frames (advanced every 100ms) */
+  const SPINNER_FRAMES = {
+    dots: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
+    starburst: ['✶', '✸', '✹', '✺', '✹', '✷'],
+    line: ['-', '\\', '|', '/'],
+    arc: ['◜', '◠', '◝', '◞', '◡', '◟'],
+    circle: ['◐', '◓', '◑', '◒'],
+    pulse: ['·', '•', '●', '•'],
+    braille: ['⣾', '⣽', '⣻', '⢿', '⡿', '⣟', '⣯', '⣷'],
+  };
+  /** Source language for a file path (Monaco ids), for code nodes without lang. */
+  function langOfPath(p) {
+    const ext = String(p || '').split('.').pop().toLowerCase();
+    return ({ py: 'python', js: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'typescript', jsx: 'javascript',
+      json: 'json', md: 'markdown', sh: 'shell', bash: 'shell', zsh: 'shell', yml: 'yaml', yaml: 'yaml', rs: 'rust', go: 'go',
+      java: 'java', c: 'c', h: 'c', cpp: 'cpp', cs: 'csharp', rb: 'ruby', php: 'php', css: 'css', html: 'html', vue: 'html', sql: 'sql', toml: 'ini', ini: 'ini' })[ext] || '';
+  }
+  const LANG_ALIAS = { bash: 'shell', sh: 'shell', zsh: 'shell', py: 'python', js: 'javascript', ts: 'typescript', md: 'markdown', yml: 'yaml' };
+
+  // Syntax colours come from Monaco (already used by the file preview), loaded on first use.
+  let monacoLoading = null;
+  function loadMonaco() {
+    if (window.monaco && window.monaco.editor) return Promise.resolve(window.monaco);
+    if (window.__aiCliFileMonaco) return window.__aiCliFileMonaco;
+    if (monacoLoading) return monacoLoading;
+    const base = window.__AI_CLI_MONACO_BASE__;
+    if (!base) return Promise.reject(new Error('no Monaco'));
+    // marked / DOMPurify first: Monaco's AMD loader sets define.amd, and a UMD bundle loading
+    // after it would register as a module instead of setting its global
+    const libs = window.aiCliPreviewLibs;
+    const before = libs ? Promise.all([libs.marked(), libs.purify()]).catch(() => {}) : Promise.resolve();
+    monacoLoading = window.__aiCliFileMonaco = before.then(() => new Promise((resolve, reject) => {
+      const go = () => {
+        window.require.config({ paths: { vs: base } });
+        window.require(['vs/editor/editor.main'], () => resolve(window.monaco), reject);
+      };
+      if (window.require && window.require.config) { go(); return; }
+      const script = document.createElement('script');
+      script.src = base + '/loader.js';
+      script.onload = go;
+      script.onerror = () => reject(new Error('Could not load Monaco'));
+      document.head.appendChild(script);
+    }));
+    return monacoLoading;
+  }
+  let monacoThemed = false;
+  /** Replaces a <pre>'s text with Monaco-coloured lines (numbered when asked). */
+  function colorize(pre, text, lang, numbers) {
+    const id = LANG_ALIAS[String(lang || '').toLowerCase()] || String(lang || '').toLowerCase();
+    if (numbers) {
+      // the gutter is drawn even without colours
+      pre.textContent = '';
+      text.split('\n').forEach((line, i) => { const l = document.createElement('span'); l.className = 'ln'; l.dataset.n = String(i + 1); l.textContent = line + '\n'; pre.appendChild(l); });
+    }
+    if (!id || id === 'text' || id === 'plaintext' || text.length > 200000) return;
+    loadMonaco().then((monaco) => {
+      if (!monacoThemed && !document.querySelector('.monaco-editor')) {
+        // Only when no editor set one already (they all pick from the same VS Code theme kind)
+        const b = document.body.classList;
+        monaco.editor.setTheme(b.contains('vscode-high-contrast') ? 'hc-black' : b.contains('vscode-light') ? 'vs' : 'vs-dark');
+      }
+      monacoThemed = true;
+      return monaco.editor.colorize(text, id, { tabSize: 4 });
+    }).then((html) => {
+      if (!html || !pre.isConnected) return;
+      const lines = html.split(/<br\/?>/);
+      pre.textContent = '';
+      lines.forEach((lineHtml, i) => {
+        if (i === lines.length - 1 && !lineHtml) return;
+        const l = document.createElement('span');
+        l.className = numbers ? 'ln' : 'cl';
+        if (numbers) l.dataset.n = String(i + 1);
+        l.innerHTML = lineHtml;
+        l.appendChild(document.createTextNode('\n'));
+        pre.appendChild(l);
+      });
+    }).catch(() => {});
+  }
+
+  /** Diff rows coloured by the file's language: the code after each +/-/space prefix, @@ lines left as they are. */
+  function colorizeDiff(rowEls, lines, lang) {
+    const id = LANG_ALIAS[lang] || lang;
+    if (!id || lines.length > 4000) return;
+    const code = lines.map((l) => (l.startsWith('@@') ? '' : l.slice(1))).join('\n');
+    loadMonaco().then((monaco) => monaco.editor.colorize(code, id, { tabSize: 4 })).then((html) => {
+      const parts = String(html || '').split(/<br\/?>/);
+      rowEls.forEach((row, i) => {
+        if (!row.isConnected || lines[i].startsWith('@@') || parts[i] == null) return;
+        row.textContent = lines[i].charAt(0) || ' ';
+        const span = document.createElement('span');
+        span.innerHTML = parts[i];
+        row.appendChild(span);
+      });
+    }).catch(() => {});
+  }
+
   const STATUS_GLYPH = { pending: '○', active: '◐', in_progress: '◐', running: '◐', done: '✓', completed: '✓', success: '✓', error: '✕', failed: '✕', abandoned: '⊘', blocked: '⚠', aborted: '⊘' };
 
   function h(tag, cls, text) {
@@ -206,6 +302,20 @@
       if (n.p.hidden) n.el.style.display = 'none';
       if (n.p.title && !n.el.title && typeof n.p.title === 'string') n.el.title = n.p.title;
       if (n.p.grow) n.el.style.flexGrow = String(n.p.grow);
+      if (n.p.shrink != null) n.el.style.flexShrink = String(n.p.shrink);
+      if (n.p.min && typeof n.p.min === 'object') {
+        const u = (v) => (typeof v === 'number' ? v + 'px' : String(v));
+        if (n.p.min.w != null) n.el.style.minWidth = u(n.p.min.w);
+        if (n.p.min.h != null) n.el.style.minHeight = u(n.p.min.h);
+      }
+      if (n.p.aria) n.el.setAttribute('aria-label', String(n.p.aria));
+      if (n.enter) { n.enter = false; n.el.classList.add('tsp-enter'); }
+      // folded: omp shrinks this (the composer while a question is open)
+      if (n.p.folded) n.el.classList.add('tsp-folded');
+      if (n.k === 'editor' || n.k === 'input') {
+        if (n.p.sendable === false) n.el.dataset.sendable = 'false';
+        if (n.p.maxLines > 0) n.el.style.maxHeight = 'calc(' + n.p.maxLines + ' * var(--cs-line-height, 1.45em))';
+      }
       if (n.p.tone) n.el.classList.add('tone-' + n.p.tone);
       if (n.id === focusId) n.el.classList.add('tsp-focus');
       bindActions(n);
@@ -271,6 +381,8 @@
             return;
           }
           const n = addTree(raw, parent);
+          // motionKey / transition: animate a node that appears (not on reset or rebuild)
+          if (raw.p && (raw.p.motionKey != null || raw.p.transition)) n.enter = true;
           const p = nodes.get(parent);
           if (p) {
             const at = before == null ? -1 : p.c.indexOf(before);
@@ -336,7 +448,9 @@
           return;
         }
         default:
-          return; // settle, scroll
+          // settle: omp is done changing a subtree for now (a stream ends with set stream:false
+          // anyway, so it needs nothing here); scroll: the view keeps its own scroll position
+          return;
       }
     }
 
@@ -423,13 +537,17 @@
       const el = h('pre', cls);
       if (ansi) el.appendChild(ansiFragment(text));
       else el.textContent = text;
-      if (p && p.preview && p.preview.lines) {
-        el.style.maxHeight = (p.preview.lines * 1.45 + 0.6) + 'em';
-        el.classList.add('tsp-clip');
-        el.title = 'Click to show all';
-        el.addEventListener('click', () => el.classList.toggle('tsp-clip-open'));
-      }
+      clip(el, p);
       return el;
+    }
+
+    /** preview.lines: show that many lines, the rest on click. */
+    function clip(el, p) {
+      if (!(p && p.preview && p.preview.lines)) return;
+      el.style.maxHeight = (p.preview.lines * 1.45 + 0.6) + 'em';
+      el.classList.add('tsp-clip');
+      el.title = 'Click to show all';
+      el.addEventListener('click', () => el.classList.toggle('tsp-clip-open'));
     }
 
     function statusGlyph(status) {
@@ -503,21 +621,39 @@
           if (p.spans) el.appendChild(spans(p.spans));
           else el.textContent = String(p.text ?? '');
           if (p.wrap === 'none' || p.truncate) el.classList.add('tsp-nowrap');
+          // lines: clamp to that many lines
+          if (p.lines > 0 && p.wrap !== 'none') { el.classList.add('tsp-clamp'); el.style.webkitLineClamp = String(p.lines); }
+          // shimmer palette: low / mid / high style tokens of the moving highlight
+          if (n.k === 'shimmer' && p.palette) {
+            const tok = (t) => 'var(--tsp-tok-' + String(t || 'muted') + ', currentColor)';
+            el.style.setProperty('--shim-low', tok(p.palette.low));
+            el.style.setProperty('--shim-mid', tok(p.palette.mid));
+            el.style.setProperty('--shim-high', tok(p.palette.high));
+            el.classList.add('tsp-shimmer-pal');
+          }
           return { el };
         }
         case 'md': {
-          const el = h('div', 'tsp-md');
+          const el = h('div', 'tsp-md' + (p.stream ? ' streaming' : ''));
           renderMarkdown(el, p.text, () => rebuild(n.id));
           return { el };
         }
         case 'code': {
-          const el = h('div', 'tsp-code');
+          const el = h('div', 'tsp-code' + (p.numbers ? ' numbered' : ''));
           if (p.path) el.appendChild(h('div', 'tsp-code-path', p.path));
-          el.appendChild(textBlock('tsp-pre', String(p.text ?? ''), p));
+          const text = String(p.text ?? '');
+          const pre = textBlock('tsp-pre', text, p);
+          if (p.numbers) pre.style.setProperty('--gutter', String(String(text.split('\n').length).length + 1) + 'ch');
+          el.appendChild(pre);
+          colorize(pre, text, p.lang || langOfPath(p.path), !!p.numbers);
           return { el };
         }
-        case 'ansi':
-          return { el: textBlock('tsp-pre tsp-ansi', String(p.text ?? ''), p, true) };
+        case 'ansi': {
+          const el = textBlock('tsp-pre tsp-ansi', String(p.text ?? ''), p, true);
+          // follow: a growing output shows its end (also inside the clipped preview)
+          if (p.follow) requestAnimationFrame(() => { el.scrollTop = el.scrollHeight; });
+          return { el };
+        }
         case 'rows': {
           // Lines omp painted itself (a kind this view does not announce): plain terminal rows.
           const lines = Array.isArray(p.lines) ? p.lines : Array.isArray(p.rows) ? p.rows : [String(p.text ?? '')];
@@ -534,6 +670,7 @@
             if (row.depth) el.appendChild(document.createTextNode('  '.repeat(row.depth)));
             for (const seg of row.segments || []) el.appendChild(h('span', 'sh-' + String(seg.style || 'text'), String(seg.text ?? '')));
           });
+          clip(el, p);
           return { el };
         }
         case 'diff': {
@@ -547,11 +684,14 @@
               (hunk.lines || []).forEach((l) => lines.push(l));
             }
           } else if (p.text) lines.push(...String(p.text).split('\n'));
+          const rowEls = [];
           for (const l of lines) {
             const row = h('div', l.startsWith('+') ? 'd-add' : l.startsWith('-') ? 'd-del' : l.startsWith('@@') ? 'd-hunk' : 'd-ctx', l || ' ');
             pre.appendChild(row);
+            rowEls.push(row);
           }
           el.appendChild(pre);
+          colorizeDiff(rowEls, lines, langOfPath(p.path));
           return { el };
         }
         case 'icon':
@@ -563,6 +703,12 @@
             img.className = 'tsp-img';
             img.src = 'data:' + (b.mime || 'image/png') + ';base64,' + b.data;
             if (p.w) img.style.maxWidth = p.w + 'px';
+            if (p.h) img.style.maxHeight = p.h + 'px';
+            // max: {w, h} in px or "12ch" / "4lines"
+            const unit = (v) => (typeof v === 'number' ? v + 'px' : /^\d+(\.\d+)?lines$/.test(String(v)) ? 'calc(' + parseFloat(v) + ' * var(--cs-line-height, 1.45em))' : String(v));
+            if (p.max && p.max.w) img.style.maxWidth = unit(p.max.w);
+            if (p.max && p.max.h) img.style.maxHeight = unit(p.max.h);
+            if (p.alt) img.alt = plainText(p.alt);
             return { el: img };
           }
           const el = h('span', 'tsp-logo' + (p.builtin ? ' builtin' : ''), p.builtin === 'omp' ? 'π' : (p.alt || 'image'));
@@ -578,7 +724,7 @@
         case 'badge':
           return { el: h('span', 'tsp-badge', plainText(p.text || p.label)) };
         case 'kv': {
-          const el = h('div', 'tsp-kv');
+          const el = h('div', 'tsp-kv' + (p.layout ? ' l-' + p.layout : ''));
           for (const it of p.items || []) {
             el.appendChild(spans(it.k, 'k'));
             el.appendChild(spans(it.v, 'v'));
@@ -602,12 +748,12 @@
           const cols = p.cols || [];
           if (cols.some((c) => c.head)) {
             const tr = h('tr');
-            cols.forEach((c) => tr.appendChild(h('th', '', plainText(c.head))));
+            cols.forEach((c) => tr.appendChild(h('th', c.grow ? 'grow' : '', plainText(c.head))));
             el.appendChild(tr);
           }
           for (const row of p.rows || []) {
             const tr = h('tr');
-            cols.forEach((c) => { const td = h('td'); td.appendChild(spans(row.cells ? row.cells[c.id] : '')); tr.appendChild(td); });
+            cols.forEach((c) => { const td = h('td', c.grow ? 'grow' : ''); td.appendChild(spans(row.cells ? row.cells[c.id] : '')); tr.appendChild(td); });
             if (p.selectable) {
               tr.classList.add('tsp-act');
               if (p.selected === row.id) tr.classList.add('sel');
@@ -619,7 +765,7 @@
           return { el };
         }
         case 'tabs': {
-          const el = h('div', 'tsp-tabs');
+          const el = h('div', 'tsp-tabs' + (p.variant ? ' v-' + p.variant : ''));
           for (const it of p.items || []) {
             const b = h('button', 'tsp-tab' + (it.id === p.active ? ' on' : ''), plainText(it.label));
             b.type = 'button';
@@ -696,10 +842,13 @@
         }
         case 'status': {
           const el = h('div', 'tsp-status' + (p.transparent ? ' transparent' : ''));
+          fitStatus(el);
           return { el, box: el };
         }
         case 'seg': {
           const el = h('span', 'tsp-seg' + (p.side === 'right' ? ' right' : ''));
+          if (p.priority != null) el.dataset.priority = String(p.priority);
+          if (p.min && p.min.w) el.style.minWidth = typeof p.min.w === 'number' ? p.min.w + 'px' : String(p.min.w);
           if (p.icon) el.appendChild(icon(p.icon));
           el.appendChild(spans(p.spans || p.text));
           return { el };
@@ -746,8 +895,11 @@
           return { el };
         }
         case 'spinner': {
-          const el = h('span', 'tsp-spinner');
-          el.appendChild(h('span', 'tsp-spin'));
+          const el = h('span', 'tsp-spinner' + (p.tone ? ' tone-' + p.tone : ''));
+          // style: omp's frame set; frames advance on the shared spinner clock
+          const frames = SPINNER_FRAMES[p.style] || null;
+          if (frames) { const c = h('span', 'tsp-spinchar', frames[0]); c.dataset.frames = frames.join(''); el.appendChild(c); }
+          else el.appendChild(h('span', 'tsp-spin'));
           if (p.label) el.appendChild(spans(p.label));
           return { el };
         }
@@ -1239,6 +1391,33 @@
       return Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') + 'm';
     }
 
+    // Spinner frames (styles in SPINNER_FRAMES), one clock for every spinner in the view.
+    let spinTick = 0;
+    const spinClock = setInterval(() => {
+      const els = root.querySelectorAll('.tsp-spinchar');
+      if (!els.length) return;
+      spinTick++;
+      els.forEach((el) => { const f = Array.from(el.dataset.frames || ''); if (f.length) el.textContent = f[spinTick % f.length]; });
+    }, 100);
+
+    /**
+     * A status row (composer facts) that does not fit hides its lowest-priority
+     * segments first, as omp does in a narrow terminal (seg.priority, higher stays).
+     */
+    function fitStatus(el) {
+      const fit = () => {
+        const segs = Array.from(el.children).filter((c) => c.dataset && c.dataset.priority != null);
+        segs.forEach((s) => { s.style.display = ''; });
+        const byLow = segs.slice().sort((a, b) => Number(a.dataset.priority) - Number(b.dataset.priority));
+        for (const s of byLow) {
+          if (el.scrollWidth <= el.clientWidth + 1) break;
+          s.style.display = 'none';
+        }
+      };
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(el);
+      requestAnimationFrame(fit);
+    }
+
     const ticker = setInterval(() => {
       root.querySelectorAll('.tsp-elapsed').forEach((el) => {
         el.textContent = fmtElapsed(Date.now() - Number(el.dataset.start || Date.now()));
@@ -1462,7 +1641,7 @@
       apply,
       reset,
       setExited,
-      dispose() { clearInterval(ticker); root.remove(); },
+      dispose() { clearInterval(ticker); clearInterval(spinClock); root.remove(); },
       // Same surface as a Claude UI frame, so the terminal webview's tab code treats both alike.
       post() {},
       owns() { return false; },
