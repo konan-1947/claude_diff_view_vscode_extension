@@ -242,13 +242,14 @@
       :is-visible="slashCompletion.isOpen.value"
       :position="slashCompletion.position.value"
       fit-content
-      :min-width="320"
+      :min-width="Math.min(320, slashCompletion.position.value.width || 320)"
+      :max-width="slashCompletion.position.value.width || undefined"
       :should-auto-focus="false"
       :close-on-click-outside="false"
       :data-nav="slashCompletion.navigationMode.value"
       :selected-index="slashCompletion.activeIndex.value"
       :offset-y="6"
-      :offset-x="-8"
+      :offset-x="0"
       :prefer-placement="'above'"
       @close="slashCompletion.close"
     >
@@ -1306,6 +1307,13 @@ function updateDropdownPosition(
     ?? el.getBoundingClientRect()
   const elRect = el.getBoundingClientRect()
   const left = rect && rect.left > 0 ? rect.left : elRect.left
+
+  // the slash menu (as the OMP2 tab's): at the input box's left edge and never
+  // wider than the box, so long descriptions wrap instead of running to the window edge
+  if (completion === slashCompletion) {
+    completion.updatePosition({ top: box.top, left: box.left, width: box.width, height: 0 })
+    return
+  }
 
   completion.updatePosition({
     top: box.top,
