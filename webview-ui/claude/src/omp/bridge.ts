@@ -16,6 +16,10 @@ export type OmpUp =
   | { type: 'focus'; focused: boolean }
   | { type: 'open'; href: string }
   | { type: 'dropFiles'; paths: string[] }
+  /** a file that has no path here (dropped from outside, pasted): the host saves it */
+  | { type: 'file'; name: string; data: string }
+  /** Ctrl+V with no text the page can read: the host reads the OS clipboard's file list */
+  | { type: 'pasteClipboard' }
   | { type: 'restart' };
 
 const tabId = window.UIC_BOOTSTRAP?.id ?? '';

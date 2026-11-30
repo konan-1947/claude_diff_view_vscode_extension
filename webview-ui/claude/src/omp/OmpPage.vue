@@ -265,23 +265,27 @@ function onLinkClick(e: MouseEvent): void {
   open(a.dataset.href || '');
 }
 
-// drop: image files through the host; files from the explorer become omp @mentions
+// drop: image files through the host (omp attaches them); other files become omp
+// @mentions - by their path when the drop names one (explorer, file manager), else
+// the host saves the file first (as the TUI, which only ever gets a path)
 function onDrop(e: DragEvent): void {
   const dt = e.dataTransfer;
   if (!dt) return;
-  const images = Array.from(dt.files || []).filter((f) => /^image\//.test(f.type));
-  if (images.length) {
-    images.forEach((f) => readImage(f, (mime, data) => sendUp({ type: 'image', mime, data })));
-  } else {
-    const uris = (dt.getData('text/uri-list') || '').split(/\r?\n/).filter((u) => u && !u.startsWith('#'));
-    const files = uris.filter((u) => u.startsWith('file:')).map((u) => {
-      try { return decodeURIComponent(new URL(u).pathname); } catch { return ''; }
-    }).filter(Boolean);
-    if (files.length) sendUp({ type: 'dropFiles', paths: files });
-    else {
-      const text = uris.length ? uris.join(' ') : dt.getData('text/plain');
-      if (text) send(bracketed(text));
-    }
+  const dropped = Array.from(dt.files || []);
+  const images = dropped.filter((f) => /^image\//.test(f.type));
+  images.forEach((f) => readImage(f, (mime, data) => sendUp({ type: 'image', mime, data })));
+  const imageNames = new Set(images.map((f) => f.name));
+  const uris = (dt.getData('text/uri-list') || '').split(/\r?\n/).filter((u) => u && !u.startsWith('#'));
+  const paths = uris.filter((u) => u.startsWith('file:')).map((u) => {
+    try { return decodeURIComponent(new URL(u).pathname); } catch { return ''; }
+  }).filter((p) => p && !imageNames.has(p.split(/[\\/]/).pop() || ''));
+  if (paths.length) sendUp({ type: 'dropFiles', paths });
+  else if (dropped.length) {
+    dropped.filter((f) => !imageNames.has(f.name))
+      .forEach((f) => readImage(f, (_mime, data) => sendUp({ type: 'file', name: f.name, data })));
+  } else if (!images.length) {
+    const text = uris.length ? uris.join(' ') : dt.getData('text/plain');
+    if (text) send(bracketed(text));
   }
   focusKeys();
 }
@@ -417,6 +421,9 @@ onMounted(() => {
     offKeys = attachKeySink(keysEl.value, {
       send,
       image: (mime, data) => sendUp({ type: 'image', mime, data }),
+      file: (name, data) => sendUp({ type: 'file', name, data }),
+      paths: (paths) => sendUp({ type: 'dropFiles', paths }),
+      osClipboard: () => sendUp({ type: 'pasteClipboard' }),
       focusChanged: (focused) => sendUp({ type: 'focus', focused }),
       page: (dir) => {
         if (layerIds.value.length) return false; // PageUp/Down page omp's list

@@ -711,6 +711,14 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
             this.sessions.attachOmpImage(msg.id, String(msg.mime || ''), msg.data);
           }
           return;
+        case 'ompPasteClipboard':
+          if (typeof msg.id === 'string') void this.sessions.pasteOmpClipboard(msg.id);
+          return;
+        case 'ompFile':
+          if (typeof msg.id === 'string' && typeof msg.data === 'string') {
+            this.sessions.attachOmpFile(msg.id, String(msg.name || ''), msg.data);
+          }
+          return;
         case 'tspEvent':
           if (typeof msg.id === 'string' && msg.event && typeof msg.event === 'object') {
             this.sessions.sendTspEvent(msg.id, msg.event);

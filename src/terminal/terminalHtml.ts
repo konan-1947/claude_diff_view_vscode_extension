@@ -2583,6 +2583,12 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           case 'image':
             if (typeof m.data === 'string') vscode.postMessage({ type: 'omp2Image', id, mime: String(m.mime || ''), data: m.data });
             return;
+          case 'file':
+            if (typeof m.data === 'string') vscode.postMessage({ type: 'ompFile', id, name: String(m.name || ''), data: m.data });
+            return;
+          case 'pasteClipboard':
+            vscode.postMessage({ type: 'ompPasteClipboard', id });
+            return;
           case 'focus':
             vscode.postMessage({ type: 'ompFocus', focused: !!m.focused });
             return;

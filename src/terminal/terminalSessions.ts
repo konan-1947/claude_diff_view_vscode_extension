@@ -1,3 +1,4 @@
+import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -273,6 +274,40 @@ export class TerminalSessionStore implements vscode.Disposable {
   }
 
   /**
+   * OMP tab: a non-image file that came without a path (dropped from outside VS Code,
+   * pasted from a file manager) is saved next to the pasted images, keeping its name
+   * after a content hash, then @mentioned like a file dropped from the explorer.
+   */
+  attachOmpFile(id: string, name: string, base64: string): void {
+    if (!this.tspRecord(id)) return;
+    const bytes = Buffer.from(base64, 'base64');
+    const base = path.basename(name || 'file').replace(/[\\/:*?"<>|\s]/g, '_') || 'file';
+    const dir = path.join(os.tmpdir(), 'ai-cli-diff-view-omp');
+    const file = path.join(dir, crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 12) + '-' + base);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      if (!fs.existsSync(file)) fs.writeFileSync(file, bytes);
+    } catch (err) {
+      this._onError.fire({ id, message: 'Could not save the file: ' + (err instanceof Error ? err.message : String(err)) });
+      return;
+    }
+    this.mentionOmpFiles(id, [file]);
+  }
+
+  /**
+   * OMP tab, Ctrl+V with no text in the webview's clipboard: a file copied in the OS
+   * file manager is only on the native clipboard, so read its file list here and paste
+   * it as for a drop; nothing there → ^V, so omp reads the clipboard itself (images).
+   */
+  async pasteOmpClipboard(id: string): Promise<void> {
+    const rec = this.tspRecord(id);
+    if (!rec) return;
+    const paths = await readClipboardFiles();
+    if (paths.length) this.mentionOmpFiles(id, paths);
+    else rec.engine.write('\x16');
+  }
+
+  /**
    * OMP tab: files dropped from the explorer become `@path` mentions (relative to the
    * cwd when inside it), typed as one bracketed paste. A dropped image goes through
    * attachOmpImage instead.
@@ -280,6 +315,11 @@ export class TerminalSessionStore implements vscode.Disposable {
   mentionOmpFiles(id: string, paths: string[]): void {
     const rec = this.tspRecord(id);
     if (!rec || !paths.length) return;
+    // omp attaches an image when a paste holds only that image's path: one paste each
+    const images = paths.filter((p) => /\.(png|jpe?g|gif|webp)$/i.test(p));
+    for (const img of images) rec.engine.write('\x1b[200~' + img + '\x1b[201~');
+    paths = paths.filter((p) => !images.includes(p));
+    if (!paths.length) return;
     const cwd = sessionCwd();
     const text = paths.map((p) => {
       const rel = path.relative(cwd, p);
@@ -611,4 +651,35 @@ function resolveShellName(): string {
     (process.platform === 'win32' ? 'powershell.exe' : '/bin/bash');
   const base = path.basename(shell);
   return base.replace(/\.exe$/i, '');
+}
+
+/**
+ * Files copied in the OS file manager (absolute paths), read from the native
+ * clipboard: Windows FileDropList, macOS file URLs, Linux text/uri-list (Wayland
+ * wl-paste, else X11 xclip). Empty when there are none or the tool is missing.
+ */
+function readClipboardFiles(): Promise<string[]> {
+  const run = (cmd: string, args: string[]) => new Promise<string>((resolve) => {
+    cp.execFile(cmd, args, { timeout: 2000, windowsHide: true }, (err, out) => resolve(err ? '' : String(out)));
+  });
+  const fromUris = (text: string) => text.split(/\r?\n/).map((l) => l.trim())
+    .filter((l) => l.startsWith('file://'))
+    .map((l) => { try { return vscode.Uri.parse(l).fsPath; } catch { return ''; } })
+    .filter(Boolean);
+  if (process.platform === 'win32') {
+    return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Format FileDropList | ForEach-Object { $_.FullName }'])
+      .then((out) => out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+  }
+  if (process.platform === 'darwin') {
+    return run('osascript', ['-l', 'JavaScript', '-e',
+      'ObjC.import("AppKit");var u=$.NSPasteboard.generalPasteboard.readObjectsForClassesOptions($([$.NSURL]),$());var r=[];for(var i=0;i<(u.js||[]).length;i++)r.push(u.js[i].path.js);r.join("\\n")'])
+      .then((out) => out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+  }
+  const wayland = !!process.env.WAYLAND_DISPLAY;
+  return (wayland
+    ? run('wl-paste', ['--no-newline', '--type', 'text/uri-list'])
+    : Promise.resolve(''))
+    .then((out) => out || run('xclip', ['-selection', 'clipboard', '-t', 'text/uri-list', '-o']))
+    .then(fromUris);
 }

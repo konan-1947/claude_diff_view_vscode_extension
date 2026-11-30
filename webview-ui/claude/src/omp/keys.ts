@@ -11,6 +11,12 @@ const PASTE_END = '\x1b[201~';
 export interface KeySinkOptions {
   send(data: string): void;
   image(mime: string, base64: string): void;
+  /** any other file (pasted from a file manager): saved by the host and mentioned by path */
+  file(name: string, base64: string): void;
+  /** files copied in a file manager, as paths */
+  paths(paths: string[]): void;
+  /** the browser saw no text: the host reads the OS clipboard's file list (else sends ^V) */
+  osClipboard(): void;
   focusChanged(focused: boolean): void;
   /** PageUp / PageDown page the transcript while no overlay is open; true = handled */
   page(dir: -1 | 1): boolean;
@@ -60,6 +66,24 @@ export function encodeKey(e: KeyboardEvent): string | null {
   return null;
 }
 
+/**
+ * Paths of files copied in a file manager when the clipboard's text is only file
+ * URIs (text/uri-list, or GNOME's "x-special/nautilus-clipboard / copy / file://…");
+ * null for any other text.
+ */
+export function clipboardPaths(text: string): string[] | null {
+  const lines = text.split(/\r?\n/).map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#') && l !== 'copy' && l !== 'cut' && !l.startsWith('x-special/'));
+  if (!lines.length || !lines.every((l) => l.startsWith('file://'))) return null;
+  const paths = lines.map((l) => {
+    try {
+      const p = decodeURIComponent(new URL(l).pathname);
+      return /^\/[A-Za-z]:\//.test(p) ? p.slice(1) : p; // file:///C:/x on Windows
+    } catch { return ''; }
+  }).filter(Boolean);
+  return paths.length ? paths : null;
+}
+
 export function bracketed(text: string): string {
   return PASTE_START + text + PASTE_END;
 }
@@ -79,9 +103,13 @@ export function attachKeySink(keys: HTMLTextAreaElement, o: KeySinkOptions): () 
   // Ctrl+V: an image on the clipboard goes through the host (omp attaches a pasted image path);
   // text is a bracketed paste; when the clipboard cannot be read, ^V lets omp read it itself.
   const pasteFromClipboard = () => {
+    // no text (a file copied in Explorer / Finder has none) → the host reads the OS clipboard
     const readText = () => navigator.clipboard.readText().then((text) => {
-      o.send(text ? bracketed(text) : '\x16');
-    }).catch(() => o.send('\x16'));
+      const paths = text ? clipboardPaths(text) : null;
+      if (paths) o.paths(paths);
+      else if (text) o.send(bracketed(text));
+      else o.osClipboard();
+    }).catch(() => o.osClipboard());
     if (!navigator.clipboard.read) { void readText(); return; }
     navigator.clipboard.read().then((items) => {
       for (const item of items) {
@@ -139,10 +167,17 @@ export function attachKeySink(keys: HTMLTextAreaElement, o: KeySinkOptions): () 
     e.stopPropagation();
     const dt = e.clipboardData;
     if (!dt) return;
-    const images = Array.from(dt.files || []).filter((f) => /^image\//.test(f.type));
-    if (images.length) { images.forEach((f) => readImage(f, o.image)); return; }
+    const files = Array.from(dt.files || []);
+    if (files.length) {
+      files.forEach((f) => /^image\//.test(f.type)
+        ? readImage(f, o.image)
+        : readImage(f, (_mime, data) => o.file(f.name, data)));
+      return;
+    }
     const text = dt.getData('text/plain');
-    if (text) o.send(bracketed(text));
+    const paths = text ? clipboardPaths(text) : null;
+    if (paths) o.paths(paths);
+    else if (text) o.send(bracketed(text));
   };
   const onFocus = () => o.focusChanged(true);
   const onBlur = () => o.focusChanged(false);
