@@ -11,35 +11,16 @@
     @cancel="emit('close')"
     @key="onKey"
   >
-    <div v-if="loading && servers.length === 0" class="mp-empty">Loading…</div>
-    <div v-else-if="servers.length === 0" class="mp-empty">
-      No MCP servers configured. Add one with <code>claude mcp add</code> in a terminal.
-    </div>
-    <div v-else class="mp-list" role="listbox">
-      <div
-        v-for="(server, i) in servers"
-        :key="server.name"
-        role="option"
-        :aria-selected="i === index"
-        :class="['mp-row', { active: i === index }]"
-        @mousedown.prevent
-        @click="index = i"
-      >
-        <span :class="['mp-dot', statusClass(server.status)]" />
-        <span class="mp-name">{{ server.name }}</span>
-        <span class="mp-status">
-          {{ working === server.name ? 'working…' : statusLabel(server) }}
-        </span>
-        <span v-if="server.scope" class="mp-scope">{{ server.scope }}</span>
-      </div>
-    </div>
-    <div v-if="errorText" class="mp-error">{{ errorText }}</div>
+    <McpServerList :rows="rows" :index="index" :working="working" :loading="loading" :error="errorText" @select="index = $event">
+      <template #empty>No MCP servers configured. Add one with <code>claude mcp add</code> in a terminal.</template>
+    </McpServerList>
   </CommandPanel>
 </template>
 
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from 'vue'
 import CommandPanel, { type CommandPanelAction } from './CommandPanel.vue'
+import McpServerList, { type McpRow } from './McpServerList.vue'
 import { RuntimeKey } from '../../composables/runtimeContext'
 import type { McpServerInfo } from '@shared/messages'
 
@@ -55,6 +36,10 @@ const working = ref<string | null>(null)
 const errorText = ref('')
 
 const selected = computed(() => servers.value[index.value])
+
+const rows = computed<McpRow[]>(() =>
+  servers.value.map((s) => ({ name: s.name, tone: statusClass(s.status), status: statusLabel(s), scope: s.scope }))
+)
 
 const subtitle = computed(() => {
   const n = servers.value.length
@@ -107,7 +92,7 @@ function toggle() {
   void run(isDisabled.value ? 'enable' : 'disable')
 }
 
-function statusClass(status: string): string {
+function statusClass(status: string): McpRow['tone'] {
   if (status === 'connected') return 'ok'
   if (status === 'failed') return 'bad'
   if (status === 'needs-auth' || status === 'pending') return 'warn'
@@ -150,76 +135,3 @@ onMounted(() => {
   void refresh()
 })
 </script>
-
-<style scoped>
-.mp-list {
-  display: flex;
-  flex-direction: column;
-  max-height: 240px;
-  overflow-y: auto;
-}
-
-.mp-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 6px;
-  border-radius: 4px;
-  cursor: pointer;
-  color: var(--cs-fg-74);
-}
-
-.mp-row.active {
-  background: var(--cs-fg-8);
-  color: var(--cs-fg);
-}
-
-.mp-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--cs-fg-20);
-}
-
-.mp-dot.ok {
-  background: var(--vscode-testing-iconPassed, #3fb950);
-}
-
-.mp-dot.bad {
-  background: var(--vscode-errorForeground, #f14c4c);
-}
-
-.mp-dot.warn {
-  background: var(--vscode-editorWarning-foreground, #cca700);
-}
-
-.mp-name {
-  flex-shrink: 0;
-}
-
-.mp-status {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--cs-fg-36);
-}
-
-.mp-scope {
-  font-size: 11px;
-  color: var(--cs-fg-36);
-}
-
-.mp-empty {
-  text-align: center;
-  color: var(--cs-fg-36);
-}
-
-.mp-error {
-  margin-top: 4px;
-  color: var(--vscode-errorForeground);
-  overflow-wrap: anywhere;
-}
-</style>

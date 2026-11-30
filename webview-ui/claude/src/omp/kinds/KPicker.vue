@@ -1,5 +1,5 @@
 <template>
-  <div class="k-picker" :class="['layout-' + (p.layout || 'rows'), { 'has-preview': hasPreview }]" @mousedown="onMouseDown">
+  <div class="k-picker" :class="['layout-' + (p.layout || 'rows'), { 'has-preview': hasPreview, fill: p.size === 'lg' }]" @mousedown="onMouseDown">
     <div class="cp-header">
       <span class="cp-title">
         <OmpIcon v-if="p.icon" :name="p.icon" class="pk-icon" />{{ titleText }}<span v-if="total" class="pk-count">{{ total }}</span>
@@ -55,7 +55,8 @@
       <div class="pk-center">
         <div v-if="columns.some((c) => c.head) && p.layout !== 'cards'" class="lp-row pk-colhead">
           <span class="pk-main" />
-          <span v-for="col in columns" :key="col.id" class="pk-fact" :data-priority="col.priority || 1">{{ plainText(col.head || '') }}</span>
+          <span v-for="col in columns" :key="col.id" class="pk-fact" :style="colStyle[col.id]" :data-priority="col.priority || 1">{{ plainText(col.head || '') }}</span>
+          <span class="codicon codicon-check lp-check pk-check" />
         </div>
         <div ref="rowsEl" class="pk-rows" role="listbox">
           <template v-for="(entry, i) in rows" :key="i">
@@ -88,7 +89,7 @@
                 <span v-if="entry.item.detail" class="lp-detail pk-detail" :title="plainText(entry.item.detail)"><Spans :value="entry.item.detail" /></span>
               </span>
               <template v-if="columns.length">
-                <span v-for="col in columns" :key="col.id" class="pk-fact" :class="{ 'ts-dim': col.format === 'dim' }" :data-priority="col.priority || 1">
+                <span v-for="col in columns" :key="col.id" class="pk-fact" :class="{ 'ts-dim': col.format === 'dim' }" :style="colStyle[col.id]" :data-priority="col.priority || 1">
                   <span v-if="col.format === 'bar' && typeof factOf(entry.item, col.id) === 'number'" class="pk-lvl"><span class="fill" :style="{ width: Math.round(Math.max(0, Math.min(1, factOf(entry.item, col.id))) * 100) + '%' }" /></span>
                   <Spans v-else :value="factOf(entry.item, col.id) == null ? '' : formatFact(factOf(entry.item, col.id), col.format)" />
                 </span>
@@ -255,6 +256,22 @@ const emptyText = computed<unknown>(() => (p.value.state === 'loading' ? 'Loadin
 // preview "side": the picker's children beside the list (wide pane only, by container query)
 const hasPreview = computed(() => p.value.preview !== 'none' && props.node.c.length > 0);
 
+// every row and the header give a column the same width (its longest value or head), so
+// the facts line up under their heads and the name gets the rest of the row
+const colStyle = computed(() => {
+  const out: Record<string, Record<string, string>> = {};
+  for (const col of columns.value) {
+    let n = plainText(col.head || '').length;
+    if (col.format === 'bar') n = Math.max(n, 6);
+    else for (const it of items.value.values()) {
+      const v = factOf(it, col.id);
+      if (v != null) n = Math.max(n, plainText(formatFact(v, col.format)).length);
+    }
+    out[col.id] = { width: 'calc(' + Math.max(n, 2) + 'ch + 2px)' };
+  }
+  return out;
+});
+
 function factOf(it: any, id: string): any {
   return it.facts ? it.facts[id] : undefined;
 }
@@ -291,12 +308,20 @@ watch(() => p.value.selected, async () => {
 </script>
 
 <style scoped>
+/* omp's large pickers (size lg: /model, /resume, /tree, …) keep one height whatever
+   their content, so the list and the preview get room and the frame does not jump
+   while filtering; OmpPage lets them fill the space under a compact welcome */
+.k-picker.fill {
+  height: min(70cqh, 560px);
+}
 /* the frame is the input's (.full-input-box, drawn by OmpPage); this fills it */
 .k-picker {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: min(70vh, 560px);
+  /* cqh: the OMP page's height (.omp-page is a size container); vh would grow with a
+     font-size zoom on the document root */
+  max-height: min(70cqh, 560px);
   outline: none;
   user-select: none;
   cursor: default;
@@ -433,14 +458,15 @@ watch(() => p.value.selected, async () => {
   min-width: 0;
   overflow: hidden;
 }
-/* the name keeps its room; chips and detail give way first */
+/* the name keeps its room; chips and detail give way first (much larger shrink factor) */
 .pk-label {
-  flex: 0 0 auto;
-  max-width: 75%;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
 }
 /* chips that do not fit drop out whole (they wrap onto a hidden second line) */
 .pk-chips {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
@@ -449,11 +475,12 @@ watch(() => p.value.selected, async () => {
   overflow: hidden;
 }
 .pk-detail {
+  flex: 0 1000 auto;
+  min-width: 0;
   font-size: 12px;
 }
 .pk-fact {
   flex: none;
-  min-width: 52px;
   text-align: right;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -489,9 +516,18 @@ watch(() => p.value.selected, async () => {
 }
 .pk-chip {
   flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
   line-height: 20px;
   color: var(--cs-fg-36);
+}
+/* the first chip shrinks with an ellipsis instead of being clipped mid-word; the
+   others still drop out whole */
+.pk-chip:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .pk-chip.on {
   color: var(--vscode-charts-orange);
@@ -573,6 +609,24 @@ watch(() => p.value.selected, async () => {
 }
 .layout-cards .pk-detail {
   white-space: normal;
+}
+/* two-line rows: the dot / mark / icon sit level with the first line (20px), not the row top */
+.layout-cards .pk-dot {
+  margin-top: 7px;
+}
+.layout-cards .pk-mark {
+  margin-top: 1px;
+}
+.layout-cards .pk-row-icon {
+  margin-top: 2px;
+}
+.layout-cards .pk-fact,
+.layout-cards .pk-check {
+  line-height: 20px;
+}
+/* the preview never scrolls sideways: long values (paths) wrap */
+.pk-pv {
+  overflow-x: hidden;
 }
 .cp-hint {
   flex: none;

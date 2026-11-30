@@ -78,6 +78,8 @@ interface Props {
    * viewport; text wraps once that cap is reached. Ignores `width` / `align`.
    */
   fitContent?: boolean
+  /** With fitContent: widest it may grow, in px (else up to the viewport's right edge) */
+  maxWidth?: number
   /** Minimum width in px (default 140), so a short list does not shrink to its text */
   minWidth?: number
 }
@@ -155,7 +157,7 @@ const dropdownStyle = computed(() => {
   if (props.fitContent) {
     const left = Math.max(EDGE_MARGIN, triggerRect.left + props.offsetX)
     style.width = 'max-content'
-    const room = viewportWidth - left - EDGE_MARGIN
+    const room = Math.min(viewportWidth - left - EDGE_MARGIN, props.maxWidth ?? Infinity)
     style.maxWidth = `${Math.max(140, room)}px`
     style.minWidth = `${Math.min(props.minWidth ?? 140, Math.max(140, room))}px`
     style.left = `${left}px`

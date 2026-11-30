@@ -1,13 +1,13 @@
 <template>
   <div class="omp-working" :title="stopTitle" @click.stop="stop">
-    <Spinner :size="16" :label="label" :started-at="startedAt" />
+    <Spinner :size="16" :icon="false" :label="label" :started-at="startedAt" />
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * omp.working: the Claude UI's working row (✻ spinner, the label typed in, time,
- * "esc to interrupt") with omp's label and elapsed time; a click stops, as omp's Stop does.
+ * omp.working: the Claude UI's working row (the label typed in, time, "esc to
+ * interrupt"; without the Claude ✻ spinner) with omp's label and elapsed time; a click stops, as omp's Stop does.
  */
 import { computed } from 'vue';
 import Spinner from '../../components/Messages/WaitingIndicator.vue';

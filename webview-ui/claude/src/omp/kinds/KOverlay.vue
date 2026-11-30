@@ -1,6 +1,6 @@
 <template>
   <!-- a centred / modal overlay: the Claude UI's command panel, in the input's frame (OmpPage) -->
-  <div v-if="asPanel" class="k-overlay as-panel" :class="p.size ? 'sz-' + p.size : ''" @mousedown="onMouseDown">
+  <div v-if="asPanel" class="k-overlay as-panel" :class="[p.size ? 'sz-' + p.size : '', { 'as-page': asPage }]" @mousedown="onMouseDown">
     <div class="cp-header">
       <span class="cp-title ov-title"><Spans :value="p.head || p.title || ''" /></span>
       <div class="cp-actions ov-actions">
@@ -54,6 +54,8 @@ const p = computed(() => props.node.p);
 const bodyEl = ref<HTMLElement>();
 const anchored = computed(() => !!p.value.anchor && typeof p.value.anchor === 'object');
 const asPanel = computed(() => !anchored.value);
+/** plan review takes the whole chat area (OmpPage puts it with the pages), not the input's frame */
+const asPage = computed(() => baseRole(p.value.role) === 'omp.overlay.planReview');
 
 /** descendants with these roles move: header (actions, usage head) and hint row */
 const HEAD_ROLES = new Set(['omp.actions', 'omp.usage.head', 'omp.plan.dock']);
@@ -107,6 +109,14 @@ function onMouseDown(e: MouseEvent): void {
 }
 .cp-header {
   flex: none;
+}
+.k-overlay.as-page {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  max-height: none;
+  box-sizing: border-box;
+  padding: 8px 16px 10px;
 }
 .ov-title {
   font-weight: 400;
@@ -200,6 +210,13 @@ function onMouseDown(e: MouseEvent): void {
 .ov-body :deep(.k-item.sel) {
   background: var(--cs-fg-8);
   color: var(--cs-fg);
+}
+/* a menu in the header (plan review's Approve options) opens down, inside the panel */
+.ov-actions :deep(.k-menu-list) {
+  top: calc(100% + 4px);
+  bottom: auto;
+  left: auto;
+  right: 0;
 }
 .ov-actions :deep([data-role='omp.plan.dock']) {
   display: flex;

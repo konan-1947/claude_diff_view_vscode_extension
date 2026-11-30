@@ -3,6 +3,7 @@
     tool-icon="codicon-terminal"
     :tool-result="toolResult"
     :default-expanded="shouldExpand"
+    :open-from-start="!!expanded"
   >
     <template #main>
       <span class="tool-label">{{ description || command }}</span>
@@ -55,6 +56,8 @@ interface Props {
   toolUseResult?: any;
   /** Output so far of a command still running (OMP2 UI, which has no live session) */
   liveOutput?: string;
+  /** Open from the start (OMP2 UI: a command the user ran with !) */
+  expanded?: boolean;
 }
 
 const props = defineProps<Props>();

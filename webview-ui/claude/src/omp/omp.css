@@ -112,3 +112,25 @@
   .omp-page .pk-caret,
   .omp-page .pf-caret { animation: none !important; }
 }
+
+/* plan review: the section list stays in view while the plan scrolls (global: a scoped
+   :deep(:has(...)) does not compile to a working selector) */
+.k-overlay .ov-body :has(> [data-role='omp.plan.toc']) {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  /* omp asks for at most 32ch; a quarter of the page, and long titles cut */
+  flex: 0 0 auto;
+  width: clamp(180px, 24%, 280px);
+  min-width: 0;
+}
+.k-overlay [data-role='omp.plan.toc'] .k-item .lbl {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.k-overlay [data-role='omp.plan.body'] {
+  flex: 1 1 0;
+  min-width: 0;
+}

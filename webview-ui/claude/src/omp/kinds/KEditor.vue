@@ -85,7 +85,9 @@ function onClick(): void {
   background: var(--vscode-editorCursor-foreground, currentColor);
   animation: k-blink 1s steps(1) infinite;
 }
-:global(.omp-page:not(:focus-within)) .k-caret {
+/* the whole selector inside :global(): Vue drops what follows a :global(…), which
+   once made this rule hide the whole page whenever the keys lost focus (a click) */
+:global(.omp-page:not(:focus-within) .k-caret) {
   animation: none;
   opacity: 0;
 }
@@ -99,5 +101,10 @@ function onClick(): void {
   border-radius: 4px;
   padding: 0 2px;
   background: var(--cs-fg-8);
+}
+/* a range omp hides in its TUI (the ! of a bash prompt): kept, as plain text */
+.k-decor.ts-hide {
+  padding: 0;
+  background: none;
 }
 </style>

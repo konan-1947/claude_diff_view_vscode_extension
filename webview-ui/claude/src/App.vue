@@ -106,10 +106,17 @@ function handleSwitchToChat(sessionId?: string) {
 </script>
 
 <style>
+/* 100%, not 100vh: when the font size zooms the document root (claudeFrame.js
+   rootZoom), Chromium scales vh by the zoom and the page outgrows the frame */
+html,
+body,
+#app {
+  height: 100%;
+}
 .app-wrapper {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100%;
   color: var(--vscode-editor-foreground);
 }
 

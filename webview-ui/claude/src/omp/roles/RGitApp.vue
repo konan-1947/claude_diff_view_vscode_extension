@@ -51,13 +51,26 @@ defineProps<{ node: TspNode }>();
   padding: 4px 8px;
   border-bottom: 1px solid var(--cs-fg-12);
 }
+/* the side column stays put: its head and the commit form are fixed, only the file
+   lists between them scroll */
 .omp-git > :deep([data-role='omp.app.git.side']) {
   flex: 0 0 300px;
   min-width: 0;
-  overflow-y: auto;
+  min-height: 0;
+  overflow: hidden;
   padding-left: 12px;
   border-left: 1px solid var(--cs-fg-12);
   gap: 10px;
+}
+.omp-git :deep([data-role='omp.app.git.side'] > [data-role='omp.app.git.changes']) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.omp-git :deep([data-role='omp.app.git.changes'] > *),
+.omp-git :deep([data-role='omp.app.git.side'] > :not([data-role='omp.app.git.changes'])),
+.omp-git :deep([data-role='omp.app.git.main'] > [data-role='omp.app.git.bar']) {
+  flex: none;
 }
 .omp-git :deep([data-role='omp.app.git.bar']) {
   flex-wrap: wrap !important;
@@ -220,6 +233,10 @@ defineProps<{ node: TspNode }>();
     padding: 10px 0 0;
     border-left: 0;
     border-top: 1px solid var(--cs-fg-12);
+    overflow: visible;
+  }
+  .omp-git :deep([data-role='omp.app.git.side'] > [data-role='omp.app.git.changes']) {
+    flex: none;
     overflow: visible;
   }
 }

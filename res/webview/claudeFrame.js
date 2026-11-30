@@ -403,8 +403,7 @@
       html = buildDocument(parts[0], parts[1], {
         host: 'panel',
         // 'chat' (Claude UI) or 'omp' (OMP2 UI: omp's TSP document drawn by the same app)
-        page: options.page || 'chat',
-        id: id,
+        page: options.page || 'chat',        id: id,
         resume: options.resume || undefined,
         // /fork: open a copy of `resume`, and send `prompt` as its first message
         fork: options.fork || undefined,

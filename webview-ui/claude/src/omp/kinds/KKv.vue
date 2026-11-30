@@ -17,12 +17,17 @@ defineProps<{ node: TspNode }>();
 <style scoped>
 .k-kv {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 2px 14px;
   font-size: 13px;
 }
 .k {
   color: var(--cs-fg-52);
+}
+/* a long value (a path) wraps in its column instead of widening the grid */
+.v {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .l-inline {
   display: flex;

@@ -1,6 +1,6 @@
 <template>
   <div class="spinner" :data-permission-mode="permissionMode">
-    <span class="icon" :style="{ fontSize: size + 'px' }">
+    <span v-if="icon" class="icon" :style="{ fontSize: size + 'px' }">
       {{ currentIcon }}
     </span>
     <span class="text">{{ animatedText }}</span>
@@ -27,6 +27,8 @@
     retry?: ApiRetryInfo;
     /** What the agent says it is doing (OMP2 UI: omp's working label); replaces the rotating verbs */
     label?: string;
+    /** The cycling ✻ glyph (off in the OMP2 UI) */
+    icon?: boolean;
   }
 
   const props = withDefaults(defineProps<Props>(), {
@@ -36,6 +38,7 @@
     tokens: 0,
     retry: undefined,
     label: undefined,
+    icon: true,
   });
 
   const now = ref(Date.now());
@@ -102,9 +105,11 @@
   const stepMs = 40;
 
   onMounted(() => {
-    iconTimer = setInterval(() => {
-      iconIndex.value = (iconIndex.value + 1) % ANIMATION_ICONS.length;
-    }, 120);
+    if (props.icon) {
+      iconTimer = setInterval(() => {
+        iconIndex.value = (iconIndex.value + 1) % ANIMATION_ICONS.length;
+      }, 120);
+    }
 
     // 2s/3s/5s in turn, then a fixed 5s interval
     const intervals = [2000, 3000, 5000];

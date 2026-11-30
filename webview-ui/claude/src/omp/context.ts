@@ -20,6 +20,11 @@ export interface OmpContext {
   showHold(n: TspNode, items: HoldItem[], x: number, y: number): void;
   /** Gives the keyboard back to omp (the hidden key sink) */
   focusKeys(): void;
+  /**
+   * Hooks that see each key before it goes to omp (the question card's review step);
+   * one returning true takes the key (it is not sent)
+   */
+  keyHooks: Set<(e: KeyboardEvent) => boolean>;
 }
 
 export const OmpKey: InjectionKey<OmpContext> = Symbol('omp');

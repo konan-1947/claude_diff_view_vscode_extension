@@ -317,7 +317,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, computed, nextTick, inject, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, computed, nextTick, inject, onMounted, onUnmounted, watch } from 'vue'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import FileIcon from './FileIcon.vue'
 import ButtonArea from './ButtonArea.vue'
@@ -392,6 +392,8 @@ interface Emits {
   (e: 'modelSelect', modelId: string): void
   /** A command panel opened: the page refreshes what it shows (e.g. applied effort) */
   (e: 'commandPanelOpen', panel: 'effort'): void
+  /** A panel took (true) or gave back (false) the input's frame: the empty chat's welcome turns compact */
+  (e: 'panelChange', open: boolean): void
   /** `/resume` → "All chats": show the chat history page */
   (e: 'openHistory'): void
   /** `!command` (bash mode): the command without the `!` */
@@ -562,6 +564,7 @@ function openPickerFor(command: string): boolean {
 
 /** Command panel shown in place of the input (null = the input itself) */
 const activePanel = ref<PanelName | null>(null)
+watch(() => !!activePanel.value, (open) => emit('panelChange', open))
 
 /** A panel's command goes the way a typed one does (queued while busy) */
 function runCommand(text: string) {

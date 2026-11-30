@@ -15,6 +15,7 @@ import KRule from './kinds/KRule.vue';
 import KCard from './kinds/KCard.vue';
 import KText from './kinds/KText.vue';
 import KMarkdown from './kinds/KMarkdown.vue';
+import KDoc from './kinds/KDoc.vue';
 import KCode from './kinds/KCode.vue';
 import KDiff from './kinds/KDiff.vue';
 import KIcon from './kinds/KIcon.vue';
@@ -70,7 +71,7 @@ const BY_KIND: Record<string, Component> = {
   spacer: KSpacer, rule: KRule,
   card: KCard, section: KCard, message: KCard,
   text: KText, shimmer: KText,
-  md: KMarkdown, doc: KMarkdown,
+  md: KMarkdown, doc: KDoc,
   code: KCode, ansi: KCode, rows: KCode, shell: KCode,
   diff: KDiff,
   icon: KIcon, image: KImage, kbd: KKbd, badge: KBadge,
@@ -119,7 +120,9 @@ const BY_ROLE: Record<string, { comp: Component; kinds?: string[] }> = {
 };
 
 export function componentFor(n: TspNode): Component {
-  const role = BY_ROLE[baseRole(n.p.role)];
+  const base = baseRole(n.p.role);
+  // the composer in an input mode (omp.editor.bash for !, …): still the composer
+  const role = BY_ROLE[base] ?? (/^omp\.editor\.(?!ask)/.test(base) ? BY_ROLE['omp.editor'] : undefined);
   if (role && (!role.kinds || role.kinds.includes(n.k))) return role.comp;
   return BY_KIND[n.k] ?? KUnknown;
 }

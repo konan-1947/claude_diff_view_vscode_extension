@@ -1,6 +1,6 @@
 <template>
   <div class="omp-tool" :class="{ 'is-claude': !!props2 }" @contextmenu="onHold">
-    <Bash v-if="props2?.kind === 'bash'" :tool-use="props2.toolUse" :tool-result="props2.toolResult" :live-output="props2.liveOutput" />
+    <Bash v-if="props2?.kind === 'bash'" :tool-use="props2.toolUse" :tool-result="props2.toolResult" :live-output="props2.liveOutput" :expanded="props2.expanded" />
     <Edit v-else-if="props2?.kind === 'edit'" :tool-use="props2.toolUse" :tool-result="props2.toolResult" :tool-use-result="props2.toolUseResult" :context="toolContext" />
     <Write v-else-if="props2?.kind === 'write'" :tool-use="props2.toolUse" :tool-result="props2.toolResult" :context="toolContext" />
     <Read v-else-if="props2?.kind === 'read'" :tool-use="props2.toolUse" :tool-result="props2.toolResult" :context="toolContext" />

@@ -4,13 +4,14 @@
     :is-visible="true"
     :position="pos"
     :fit-content="!isFiles"
-    :width="isFiles ? 320 : undefined"
-    :min-width="320"
+    :width="isFiles ? Math.min(320, pos.width) : undefined"
+    :max-width="pos.width"
+    :min-width="Math.min(320, pos.width)"
     :should-auto-focus="false"
     :close-on-click-outside="false"
     :selected-index="selectedIndex"
     :offset-y="6"
-    :offset-x="-8"
+    :offset-x="0"
     prefer-placement="above"
     class="omp-complete"
   >
@@ -95,16 +96,16 @@ const isFiles = computed(() => {
 const selectedIndex = computed(() => items.value.findIndex((it) => it.id === selectedId.value));
 const emptyText = computed(() => plainText(list.value?.p.empty) || 'No matches');
 
-// anchored above the input box, its left edge at the text, as ChatInputBox does
+// anchored above the input box, never wider than it: its left edge and at most its width
 const pos = ref<{ top: number; left: number; width: number; height: number } | null>(null);
 let ro: ResizeObserver | undefined;
 function measure(): void {
   const box = document.querySelector('.omp-dock .full-input-box') as HTMLElement | null;
   if (!box) { pos.value = null; return; }
   const r = box.getBoundingClientRect();
-  const next = { top: r.top, left: r.left + 12, width: 0, height: 0 };
+  const next = { top: r.top, left: r.left, width: r.width, height: 0 };
   const cur = pos.value;
-  if (!cur || cur.top !== next.top || cur.left !== next.left) pos.value = next;
+  if (!cur || cur.top !== next.top || cur.left !== next.left || cur.width !== next.width) pos.value = next;
 }
 onMounted(() => {
   measure();

@@ -78,6 +78,8 @@ interface Props {
   permissionState?: string;
   defaultExpanded?: boolean;
   isCustomLayout?: boolean;
+  /** Start open (OMP2 UI: the output of a command the user ran with !) */
+  openFromStart?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -111,8 +113,8 @@ const isExpanded = computed({
     }
     // Every card starts closed (diffs, errors and permission previews too), also
     // with Ctrl+O's step list shown: the user opens what they want to see. An
-    // error still shows its red dot.
-    return false;
+    // error still shows its red dot. Only a card that asks for it starts open.
+    return !!props.openFromStart;
   },
   set: (value) => {
     userToggled.value = true;

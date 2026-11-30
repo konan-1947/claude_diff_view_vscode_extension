@@ -107,8 +107,7 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
   const claudeUiDir = vscode.Uri.joinPath(extensionUri, 'dist', 'claude-ui');
   const claudeUi = {
     js: webview.asWebviewUri(vscode.Uri.joinPath(claudeUiDir, 'main.js')).toString(),
-    css: webview.asWebviewUri(vscode.Uri.joinPath(claudeUiDir, 'style.css')).toString(),
-  };
+    css: webview.asWebviewUri(vscode.Uri.joinPath(claudeUiDir, 'style.css')).toString(),  };
   const previewDir = vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'preview');
   const previewCss = webview.asWebviewUri(vscode.Uri.joinPath(previewDir, 'preview.css'));
   const previewScripts = ['libs', 'code', 'zoom', 'mermaid', 'markdown', 'image', 'csv', 'index']

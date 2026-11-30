@@ -14,6 +14,8 @@ export interface KeySinkOptions {
   focusChanged(focused: boolean): void;
   /** PageUp / PageDown page the transcript while no overlay is open; true = handled */
   page(dir: -1 | 1): boolean;
+  /** Sees every key first; true = the page handled it (it is not sent to omp) */
+  intercept?(e: KeyboardEvent): boolean;
 }
 
 function modParam(e: KeyboardEvent): number {
@@ -92,6 +94,11 @@ export function attachKeySink(keys: HTMLTextAreaElement, o: KeySinkOptions): () 
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.isComposing || e.keyCode === 229) return;
+    if (o.intercept?.(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const ctrlOrMeta = e.ctrlKey || e.metaKey;
     // Copy a mouse selection instead of sending ^C
     if (ctrlOrMeta && (e.key === 'c' || e.key === 'C')) {

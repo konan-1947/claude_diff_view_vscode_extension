@@ -98,3 +98,5 @@ tspView.js bỏ qua và thuộc tính OMP2 UI bỏ qua.
 - [x] Picker và các hộp giữa màn hình → panel trong khung ô nhập; `/settings` → trang Settings; `/git` lấp vùng chat.
 - [ ] Card `wait`, `ask`, read nhiều file, task nhiều subagent vẫn là card chung (dữ liệu omp gửi không khớp card Claude).
 - [ ] Chưa chạy thử trong VS Code thật (gõ tiếng Việt, dán ảnh, kéo file, Alt+H/L, reload, Agent mode).
+- [ ] HUD compaction/downloads/judge, `/jobs` có job, menu đang mở: chưa có snapshot để kiểm.
+- [ ] Danh sách đầy đủ phần còn lại: mục "Còn lại" trong `docs/superpowers/specs/2026-11-29-omp-claude-ui-redesign-design.md`.

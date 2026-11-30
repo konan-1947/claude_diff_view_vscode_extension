@@ -79,6 +79,7 @@ import { computed, ref } from 'vue'
 import type { PermissionRequest } from '../../core/PermissionRequest'
 import PromptFrame from './PromptFrame.vue'
 import PromptOptions, { type PromptOption } from './PromptOptions.vue'
+import './askQuestion.css'
 
 interface QuestionOption {
   label: string
@@ -255,99 +256,3 @@ function decline() {
   )
 }
 </script>
-
-<style scoped>
-.aq-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  font-weight: normal;
-}
-
-.aq-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--cs-fg-52);
-  font: inherit;
-  cursor: pointer;
-}
-
-.aq-tab .codicon {
-  font-size: 12px;
-}
-
-.aq-tab.done {
-  color: var(--cs-fg-74);
-}
-
-.aq-tab.done .codicon {
-  color: var(--vscode-charts-green, var(--cs-fg));
-}
-
-.aq-tab.active {
-  background: var(--cs-fg-14);
-  color: var(--cs-fg);
-}
-
-.aq-title {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.aq-chip {
-  flex-shrink: 0;
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--cs-fg-14);
-  font-weight: normal;
-  font-size: 11px;
-}
-
-.aq-question {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.aq-preview {
-  margin: 0;
-  padding: 6px 8px;
-  max-height: 200px;
-  overflow: auto;
-  border-radius: 4px;
-  background: var(--cs-fg-8);
-  font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 11px;
-  white-space: pre;
-}
-
-.aq-review {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.aq-review-row {
-  display: flex;
-  flex-direction: column;
-}
-
-.aq-review-q {
-  color: var(--cs-fg-66);
-}
-
-.aq-review-a {
-  padding-left: 12px;
-}
-
-.aq-review-a.missing {
-  color: var(--cs-fg-36);
-}
-</style>

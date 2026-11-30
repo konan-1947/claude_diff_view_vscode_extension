@@ -1,5 +1,5 @@
 <template>
-  <div class="full-input-box omp-composer" :class="{ folded: !!node.p.folded }" @mousedown="onMouseDown">
+  <div class="full-input-box omp-composer" :class="[{ folded: !!node.p.folded }, mode ? 'mode-' + mode : '']" @mousedown="onMouseDown">
     <TspNode v-if="chips" :id="chips" />
     <TspNode v-if="line" :id="line" />
     <TspNode v-for="id in others" :id="id" :key="id" />
@@ -36,6 +36,9 @@ const ctx = useOmp();
 const roleOf = (id: string) => String(ctx.doc.get(id)?.p.role || '');
 const childByRole = (role: string) => props.node.c.find((c) => roleOf(c) === role) ?? null;
 
+// input mode from the role (omp.editor.bash while the prompt starts with !): only the
+// frame's colour shows it, as the Claude UI's bash mode; omp's mode label is not drawn
+const mode = computed(() => /^omp\.editor\.([a-z]+)/.exec(String(props.node.p.role || ''))?.[1] ?? '');
 const chips = computed(() => childByRole('omp.composer.chips'));
 const line = computed(() => childByRole('omp.composer.line'));
 const context = computed(() => childByRole('omp.composer.context'));
@@ -62,6 +65,17 @@ function onMouseDown(e: MouseEvent): void {
 <style scoped>
 .omp-composer {
   gap: 6px;
+}
+.omp-composer[class*='mode-'],
+.omp-composer[class*='mode-']:focus-within {
+  border-color: var(--vscode-terminal-ansiYellow, #cca700) !important;
+}
+.omp-composer.mode-bash,
+.omp-composer.mode-bash:focus-within {
+  border-color: var(--vscode-terminal-ansiMagenta, #d670d6) !important;
+}
+.omp-composer :deep([data-role='omp.composer.mode']) {
+  display: none;
 }
 .omp-composer :deep([data-role='omp.composer.line']) {
   min-height: 44px;
@@ -110,6 +124,12 @@ function onMouseDown(e: MouseEvent): void {
 .controls-section > :deep([data-role='omp.composer.extras']) {
   flex: 1 1 auto;
   min-width: 0;
+  gap: 8px;
+}
+/* omp's facts (plan mode, git, …) sit as far apart as the model and effort triggers:
+   the same side padding, the same gap */
+.controls-section > :deep([data-role='omp.composer.extras']) > .k-seg {
+  padding: 2px 6px;
 }
 .actions-section {
   display: flex;

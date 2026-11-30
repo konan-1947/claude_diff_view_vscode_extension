@@ -8,7 +8,7 @@
     @contextmenu="onHold"
   >
     <OmpIcon v-if="p.icon" :name="p.icon" />
-    <span class="lbl"><Spans :value="p.label" /></span>
+    <span class="lbl" :title="labelText || undefined"><Spans :value="p.label" /></span>
     <span v-if="p.detail" class="det"><Spans :value="p.detail" /></span>
     <span v-if="p.value" class="val"><Spans :value="p.value" /></span>
     <span v-if="p.hint" class="hint"><Spans :value="p.hint" /></span>
@@ -22,6 +22,7 @@ import Spans from '../Spans.vue';
 import OmpIcon from '../OmpIcon.vue';
 import type { TspNode } from '../doc';
 import { useOmp } from '../context';
+import { plainText } from '../format';
 
 const props = defineProps<{ node: TspNode }>();
 const ctx = useOmp();
@@ -30,6 +31,8 @@ const p = computed(() => props.node.p);
 const list = computed(() => ctx.doc.get(props.node.parent));
 const listId = computed(() => list.value?.id ?? props.node.id);
 const selected = computed(() => list.value?.p.selected === props.node.id);
+/** the whole label on hover, for a row that cuts it (plan review's sections) */
+const labelText = computed(() => plainText(p.value.label));
 
 // arrow keys move the selection past the visible rows: keep it in view
 watch(selected, async (on) => {

@@ -21,8 +21,7 @@ declare global {
       /** `/fork`: `resume` is a conversation to open a copy of, not this tab's own */
       fork?: boolean;
       /** First message to send once the tab's conversation is open (`/fork <prompt>`) */
-      prompt?: string;
-    };
+      prompt?: string;    };
   }
 }
 

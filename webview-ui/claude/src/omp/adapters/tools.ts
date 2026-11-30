@@ -16,6 +16,8 @@ export interface ToolProps {
   toolUseResult?: Record<string, unknown>;
   /** bash still running: its output so far */
   liveOutput?: string;
+  /** open from the start (a command the user ran with !) */
+  expanded?: boolean;
 }
 
 function descendants(doc: TspDoc, n: TspNode, out: TspNode[] = []): TspNode[] {
@@ -55,6 +57,8 @@ export function toolProps(doc: TspDoc, n: TspNode): ToolProps | null {
         toolUse: { name: 'Bash', input: { command, description: plainText(n.p.intent) || undefined } },
         toolResult: result(n, stripAnsi(out?.p.text ?? '')),
         liveOutput: finished(n) ? undefined : stripAnsi(out?.p.text ?? ''),
+        // a !command the user ran (omp.bash, badge "you"): its output is what they asked for
+        expanded: n.p.role === 'omp.bash' || (Array.isArray(n.p.badges) && n.p.badges.some((b: any) => b && b.tone === 'user')),
       };
     }
     case 'eval': {

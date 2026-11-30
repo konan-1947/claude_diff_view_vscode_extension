@@ -115,7 +115,12 @@ function colorOf(i: number | undefined): string {
   white-space: pre;
   overflow-wrap: normal;
 }
+/* side by side, a long line wraps inside its own half: unwrapped (omp's wrap: false)
+   it ran past its cell over the other side; both halves of a row share the grid
+   row, so they stay level */
 .split .k-diff-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-content: start;

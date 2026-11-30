@@ -4,12 +4,16 @@
     size="small"
     :disabled="!!p.disabled"
     class="k-button"
-    :class="{ danger: p.variant === 'danger' }"
+    :class="{ danger: p.variant === 'danger', on: !!p.on }"
     :title="p.href ? String(p.href) : undefined"
     @click="onClick"
   >
-    <template v-if="p.icon" #icon><OmpIcon :name="p.icon" /></template>
-    <Spans :value="p.text ?? p.label ?? ''" />
+    <template v-if="p.icon || isPill" #icon>
+      <OmpIcon v-if="p.icon" :name="p.icon" />
+      <!-- a pill without ✓ keeps the icon's column, so all answers start at one edge -->
+      <span v-else class="pill-gap" />
+    </template>
+    <Spans :value="text" />
     <kbd v-if="Array.isArray(p.keys) && p.keys.length" class="tsp-kbd k-key">{{ p.keys.map(keyLabel).join('+') }}</kbd>
   </Button>
 </template>
@@ -21,13 +25,19 @@ import Button from '../../components/Common/Button.vue';
 import Spans from '../Spans.vue';
 import OmpIcon from '../OmpIcon.vue';
 import type { TspNode } from '../doc';
-import { keyLabel } from '../format';
+import { baseRole, keyLabel } from '../format';
 import { useOmp } from '../context';
 
 const props = defineProps<{ node: TspNode }>();
 const ctx = useOmp();
 const p = computed(() => props.node.p);
 const variant = computed(() => (p.value.variant === 'primary' ? 'primary' : 'secondary'));
+// an answered question's pill: omp sends the label cut to fit a terminal row (its full
+// text in title); here it wraps instead, so it shows the whole answer
+const isPill = computed(() => baseRole(p.value.role) === 'omp.ask.pill');
+const text = computed(() => (isPill.value && typeof p.value.title === 'string' && p.value.title
+  ? p.value.title
+  : p.value.text ?? p.value.label ?? ''));
 
 function onClick(e: MouseEvent): void {
   // a click action is run by TspNode (p.actions.click)

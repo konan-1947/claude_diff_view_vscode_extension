@@ -115,9 +115,9 @@ Làm theo đợt; tspView cũ giữ song song (cờ chọn renderer) tới khi �
       `read`/`file` → Read.vue; `eval` → REPL.vue; `wait` → Poll.vue; `todo` + kind `checklist` → TodoWrite/TodoList;
       `task` + kind `agent` → Task.vue/SubagentCalls/SubagentStatusLine (badge, model, thinking, stats, retry,
       hovercard, tool đang chạy); `ask`/`answer` → AskUserQuestion.vue; `context` và tool lạ → Default.vue.
-      ([~] = làm một phần. Đã xong: bash (cả output khi đang chạy), edit, write, read một file, todo, task một subagent
-      → thẻ Agent của Task.vue + SubagentStatusLine. Còn: eval → REPL.vue, wait → Poll.vue, ask → AskUserQuestion.vue,
-      read nhiều file, task nhiều subagent.)
+      ([~] = làm một phần. Đã xong: bash (cả output khi đang chạy), edit, write, read một file, todo, eval → REPL.vue
+      (code từ các cell, output nối lại), task một subagent → thẻ Agent của Task.vue + SubagentStatusLine. Còn: xem
+      "Còn lại" ở cuối danh sách.)
 - [x] Trạng thái/thời gian (`status`, `took`, `elapsed.stopped`) → ToolStatusIndicator; gập/mở → `toggle` TSP event.
 - [x] Link: `href` / `target:N` → `ompOpen` (file vào editor tại dòng, URL ra ngoài) qua linkHandler.
 - [x] `actions.hold` (menu chuột phải) → Dropdown.
@@ -132,7 +132,8 @@ Làm theo đợt; tspView cũ giữ song song (cờ chọn renderer) tới khi �
 - [x] `omp.autocomplete` (gợi ý `/` `@`) → Dropdown của uic (DropdownItem), neo ở mép ô nhập.
 - [~] HUD/tray/status: `omp.hud*` (pill, todo, activity, compaction, downloads, judge), `omp.tray`, `omp.status.*`
       (`fitStatus` theo `seg.priority`) — hàng nhỏ trên/dưới ô nhập theo kiểu ButtonArea.
-      (Đã xong: pill/seg dáng nút hàng ButtonArea, fitStatus. Còn: todo/compaction/downloads/judge chưa có component riêng.)
+      (Đã xong: pill/seg dáng nút hàng ButtonArea, fitStatus, todo → dòng "To-dos n/m" kiểu TodoList. Còn:
+      compaction/downloads/judge vẫn là pill chung — chưa snapshot nào có dữ liệu của chúng.)
 
 ### Đợt 4 — Thiết kế lại các màn của omp
 
@@ -171,6 +172,38 @@ Mỗi màn: chụp màn hình bản hiện tại + phác thảo kiểu Claude UI
 - [x] Cập nhật CLAUDE.md (mục OMP tabs), `docs/OMP_TSP_CHECKLIST.md`, `docs/CLAUDE_UI.md`.
 - [ ] Chạy lại toàn bộ kịch bản trong `OMP_TSP_CHECKLIST.md` (25 lệnh slash, chat dùng đủ tool, `/git`, plan mode,
       `--approval-mode always-ask`, `--resume`).
+
+### Còn lại (2026-11-29, sau commit `b66deaa`)
+
+Kiểm thật (chưa làm được bằng preview):
+- [ ] Chạy thử tab OMP2 UI trong VS Code thật (F5 / Reload Window): gửi tin, stream, steering, Esc, gõ tiếng Việt (IME),
+      dán ảnh, kéo file từ Explorer (`@mention`), link mở file đúng dòng, Alt+H/L nhường omp, restore sau reload
+      (`--resume`), Agent mode toggle, omp thoát → Restart.
+- [ ] Chạy lại toàn bộ kịch bản `OMP_TSP_CHECKLIST.md` trên tab OMP2 (mục Đợt 5 ở trên).
+- [ ] Kiểm tab Claude UI không vỡ sau các thay đổi dùng chung: trang Settings (`settings-sidebar.css`), `/rewind`,
+      `/mcp`, `/config`, `/help` (`panel.css`), markdown có mermaid và HTML (DOMPurify trong TextBlock),
+      Bash card (`liveOutput`), SettingsTab (`description`).
+- [ ] Windows (OSC 877, đường dẫn ảnh/@mention) — chưa thử.
+
+Tool card còn dùng card chung (dữ liệu omp gửi không khớp card Claude; cần probe lấy cấu trúc thật trước):
+- [ ] `omp.tool.wait` → Poll.vue.
+- [ ] `omp.tool.ask` / `omp.tool.answer` → AskUserQuestion.vue.
+- [ ] `read` nhiều file → một ToolMessageWrapper, mỗi file một hàng ToolFilePath + FileIcon.
+- [ ] `task` nhiều subagent → card task với mỗi subagent là KAgent.
+- [ ] eval đang chạy: `liveOutput` (đã có prop, chưa thấy snapshot eval đang chạy để kiểm).
+
+HUD / màn thiếu dữ liệu để kiểm:
+- [ ] `omp.hud.compaction`, `omp.hud.downloads`, `omp.hud.judge` → pill riêng (spinner/meter mảnh) khi có snapshot.
+- [ ] `/jobs` có job đang chạy (mới thấy trạng thái rỗng), menu (`kind menu`) đang mở, plan review dài có mục lục
+      nhiều cấp — probe thêm rồi chụp lại.
+
+Dọn dẹp / tách code:
+- [ ] ChatPage dùng chung `omp/useFollow.ts` (chuyển sang `composables/useFollowScroll.ts`) — chưa làm vì phải giữ đúng
+      hành vi cuộn của ChatPage, cần chạy thật để so.
+- [ ] Tách `ChatLayout.vue` / `ChatInputFrame.vue` dùng chung cho ChatPage và OmpPage (hiện OmpPage tự dựng khung
+      `.full-input-box` và layout theo class của uic).
+- [ ] Đo hiệu năng khi omp stream nhiều ops (so với tspView).
+- [ ] Xoá `res/webview/omp2/tspView.js`/`.css`, tab `omp2` và menu "OMP UI" — chờ người dùng quyết.
 
 ## Để lại cho người làm
 

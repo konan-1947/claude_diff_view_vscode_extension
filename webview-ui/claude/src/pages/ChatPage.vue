@@ -14,13 +14,14 @@
 
     <!-- Body: message container -->
     <div
+      ref="mainEl"
       class="main"
-      :class="{ 'is-empty': messages.length === 0 }"
+      :class="{ 'is-empty': messages.length === 0, 'welcome-compact': messages.length === 0 && welcomeCompact, 'panel-open': inputPanelOpen }"
       :style="emptyInputHeight ? { '--empty-input-height': `${emptyInputHeight}px` } : undefined"
     >
       <!-- Empty chat: the space above the centered input, holding the logo at its bottom -->
       <div v-if="messages.length === 0" class="empty-top">
-        <ClaudeCodeLogo :version="cliVersion" />
+        <div ref="welcomeEl"><ClaudeCodeLogo :version="cliVersion" :compact="welcomeCompact" /></div>
       </div>
       <!-- Steps folded (Ctrl+O, not the default); over the transcript so nothing moves -->
       <div v-if="!transcriptDetail" class="detail-badge">Steps folded&nbsp;&nbsp;Ctrl+O to show</div>
@@ -133,6 +134,7 @@
             :auto-effort-level="session?.appliedEffort.value"
             :effort-levels="effortLevels"
             @command-panel-open="() => session?.refreshAppliedEffort()"
+            @panel-change="(open: boolean) => (inputPanelOpen = open)"
             @submit="handleSubmit"
             @queue-message="handleQueueMessage"
             @bash="handleBash"
@@ -224,6 +226,7 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   import { useSignal } from '@gn8/alien-signals-vue';
   import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
   import { useModelCatalog } from '../composables/useModelCatalog';
+  import { useCompactWelcome } from '../composables/useCompactWelcome';
   import { availableModes, nextMode } from '../utils/permissionModes';
 
   const runtime = inject(RuntimeKey);
@@ -394,6 +397,25 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
     },
     { immediate: true }
   );
+  // The empty chat's welcome: full (logo above the centred input) or compact (a one-line
+  // header at the top, the input at the bottom), compact while a panel holds the input's
+  // frame or the full layout does not fit: the logo over the middle, the input under it
+  const mainEl = ref<HTMLDivElement | null>(null);
+  const welcomeEl = ref<HTMLDivElement | null>(null);
+  const inputPanelOpen = ref(false);
+  const { compact: welcomeCompact } = useCompactWelcome({
+    active: () => messages.value.length === 0,
+    force: () => inputPanelOpen.value,
+    welcomeHeight: () => welcomeEl.value?.offsetHeight ?? 0,
+    fits: (welcome, slack) => {
+      const h = mainEl.value?.clientHeight ?? 0;
+      const input = inputContainerEl.value?.offsetHeight ?? 0;
+      // .empty-top: half the pane less half the idle input, the logo 24px above the input
+      const room = (h - (emptyInputHeight.value || input)) / 2;
+      return room >= welcome + 24 + 12 + slack && room + input + slack <= h;
+    },
+    observe: () => [mainEl.value, inputContainerEl.value],
+  });
   const endEl = ref<HTMLDivElement | null>(null);
 
   // Attachment state
@@ -1539,6 +1561,22 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
   /* Too little room above the input: no half-clipped logo */
   @container (max-height: 90px) {
     .empty-top > * { visibility: hidden; }
+  }
+  /* compact welcome: a one-line header at the top of the column, the input at the bottom */
+  .main.is-empty.welcome-compact > .empty-top {
+    flex: none;
+    container-type: inline-size;
+    align-items: stretch;
+    width: 100%;
+    max-width: var(--cs-column-max);
+    margin-inline: auto;
+    box-sizing: border-box;
+    padding: 12px calc(var(--cs-edge) + var(--cs-row-inset)) 0;
+  }
+  /* a short pane: the input at the bottom; a panel open: right under the header,
+     so its top edge stays put while its content changes */
+  .main.is-empty.welcome-compact:not(.panel-open) > .inputContainer {
+    margin-top: auto;
   }
   .main.is-empty > .messagesContainer {
     display: none;
