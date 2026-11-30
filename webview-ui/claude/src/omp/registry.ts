@@ -65,6 +65,9 @@ import RBtw from './roles/RBtw.vue';
 import RDockPanel from './roles/RDockPanel.vue';
 import RDockForm from './roles/RDockForm.vue';
 import RGitFile from './roles/RGitFile.vue';
+import RUsageTurn from './roles/RUsageTurn.vue';
+import RRewindHere from './roles/RRewindHere.vue';
+import RRewindBar from './roles/RRewindBar.vue';
 
 const BY_KIND: Record<string, Component> = {
   col: KBox, row: KBox, block: KBox, scroll: KBox, status: KBox, buttons: KBox, surface: KBox,
@@ -112,6 +115,9 @@ const BY_ROLE: Record<string, { comp: Component; kinds?: string[] }> = {
   'omp.notice': { comp: RNotice, kinds: ['row'] },
   'omp.error': { comp: RNotice, kinds: ['row'] },
   'omp.btw.note': { comp: RBtw, kinds: ['col'] },
+  'omp.usage.turn': { comp: RUsageTurn, kinds: ['row'] },
+  'omp.rewind.here': { comp: RRewindHere, kinds: ['text'] },
+  'omp.rewind.bar': { comp: RRewindBar, kinds: ['row'] },
   'omp.overlay': { comp: RDockPanel, kinds: ['card'] },
   'omp.overlay.hook-editor': { comp: RDockForm, kinds: ['col'] },
   'omp.ask.card': { comp: RPrompt, kinds: ['col', 'card'] },

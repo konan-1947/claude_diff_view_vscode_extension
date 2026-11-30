@@ -54,6 +54,8 @@ const attrs = computed(() => {
   };
   const role = baseRole(p.role);
   if (role) out['data-role'] = role;
+  // the rewind picker marks the turn it would keep from (pick) and what it drops (drop)
+  if (p.mark === 'pick' || p.mark === 'drop') out['data-mark'] = p.mark;
   if (typeof p.title === 'string' && p.title && n.k !== 'picker' && n.k !== 'prefs' && n.k !== 'overlay') out.title = p.title;
   if (p.aria) out['aria-label'] = String(p.aria);
   const actions = p.actions && typeof p.actions === 'object' ? p.actions : null;

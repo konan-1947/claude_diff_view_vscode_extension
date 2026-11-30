@@ -10,6 +10,8 @@ import { onBeforeUnmount, ref, watch, type Ref } from 'vue';
 const FOLLOW_SLACK = 80;
 /** A scroll this long after the user's last wheel / key / touch counts as theirs */
 const USER_SCROLL_MS = 600;
+/** Dispatched (bubbling) by a row about to scroll itself into view */
+export const REVEAL_EVENT = 'omp-reveal';
 
 export function useFollow(container: Ref<HTMLElement | undefined>) {
   let following = true;
@@ -64,8 +66,12 @@ export function useFollow(container: Ref<HTMLElement | undefined>) {
   window.addEventListener('pointercancel', onPointerUp, true);
   let resize: ResizeObserver | undefined;
   let rows: MutationObserver | undefined;
+  /** a row that brings itself into view (the rewind marker) stops following first */
+  const onReveal = () => { following = false; newBelow.value = false; };
+
   watch(container, (el, old) => {
     old?.removeEventListener('scroll', onScroll);
+    old?.removeEventListener(REVEAL_EVENT, onReveal);
     old?.removeEventListener('wheel', markUserInput);
     old?.removeEventListener('touchmove', markUserInput);
     old?.removeEventListener('keydown', markUserInput);
@@ -74,6 +80,7 @@ export function useFollow(container: Ref<HTMLElement | undefined>) {
     rows?.disconnect();
     if (!el) return;
     el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener(REVEAL_EVENT, onReveal);
     el.addEventListener('wheel', markUserInput, { passive: true });
     el.addEventListener('touchmove', markUserInput, { passive: true });
     el.addEventListener('keydown', markUserInput);

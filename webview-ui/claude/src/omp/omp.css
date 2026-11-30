@@ -61,6 +61,17 @@
   align-items: center;
 }
 .omp-page [data-role='omp.turn.usage'] .omp-icon { font-size: 12px; }
+/* rewind picker (/branch, Esc Esc): omp marks the picked turn and the turns a rewind there drops */
+.omp-page [data-mark] {
+  cursor: pointer;
+  transition: opacity 0.12s;
+}
+.omp-page [data-mark='drop'] {
+  opacity: 0.35;
+}
+.omp-page [data-mark='drop']:hover {
+  opacity: 0.6;
+}
 .omp-page [data-role^='omp.notice'] {
   font-size: 13px;
   color: var(--cs-fg-74);
