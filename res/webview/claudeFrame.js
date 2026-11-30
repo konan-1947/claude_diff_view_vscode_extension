@@ -31,8 +31,8 @@
  *
  * Public entry point:
  *   const frame = window.ClaudeFrame.create({ id, resume, onMessage });
- *   // OMP2 UI tab: the same app on its 'omp' page (webview-ui/claude/src/omp/)
- *   const frame = window.ClaudeFrame.create({ id, page: 'omp', title: 'OMP2 UI', onMessage });
+ *   // OMP tab: the same app on its 'omp' page (webview-ui/claude/src/omp/)
+ *   const frame = window.ClaudeFrame.create({ id, page: 'omp', title: 'OMP (experimental)', onMessage });
  *   host.appendChild(frame.el); frame.post(payload); frame.focus(); frame.dispose();
  *   window.ClaudeFrame.setAppearance(appearance);
  */
@@ -402,7 +402,7 @@
       if (disposed) return;
       html = buildDocument(parts[0], parts[1], {
         host: 'panel',
-        // 'chat' (Claude UI) or 'omp' (OMP2 UI: omp's TSP document drawn by the same app)
+        // 'chat' (Claude UI) or 'omp' (OMP tab: omp's TSP document drawn by the same app)
         page: options.page || 'chat',        id: id,
         resume: options.resume || undefined,
         // /fork: open a copy of `resume`, and send `prompt` as its first message

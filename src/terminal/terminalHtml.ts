@@ -99,11 +99,7 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
   const aggregateDiffJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'aggregateDiff.js'));
   const claudeFrameJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'claudeFrame.js'));
   const paneLayoutJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'paneLayout.js'));
-  const tspViewJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'omp2', 'tspView.js'));
   const monacoColorizeJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'monacoColorize.js'));
-  const tspViewCss = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'omp2', 'tspView.css'));
-  // OMP tabs draw omp's icon names as codicons
-  const codiconCss = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', '@vscode', 'codicons', 'dist', 'codicon.css'));
   const claudeUiDir = vscode.Uri.joinPath(extensionUri, 'dist', 'claude-ui');
   const claudeUi = {
     js: webview.asWebviewUri(vscode.Uri.joinPath(claudeUiDir, 'main.js')).toString(),
@@ -152,8 +148,6 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <link rel="stylesheet" href="${xtermCss}">
 <link rel="stylesheet" href="${previewCss}">
-<link rel="stylesheet" href="${tspViewCss}">
-<link rel="stylesheet" href="${codiconCss}" data-codicons>
 <style>
 ${SCROLLBAR_CSS}
   /* html must clip too: body's overflow only clips its own box when html's overflow is not visible
@@ -1930,7 +1924,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
   </script>
   <script nonce="${nonce}" src="${claudeFrameJs}"></script>
   <script nonce="${nonce}" src="${paneLayoutJs}"></script>
-  <script nonce="${nonce}" src="${tspViewJs}"></script>
   <script nonce="${nonce}" src="${monacoColorizeJs}"></script>
   <script nonce="${nonce}">
     (function () {
@@ -2008,7 +2001,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       function onPanesLayout(ids, final) {
         ids.forEach((id) => {
           const s = sessions.get(id);
-          if (s && (s.omp2 || s.tspFrame)) { reportOmp2Size(s); return; }
+          if (s && s.tspFrame) { reportOmp2Size(s); return; }
           if (!s || !s.term || replaying.has(id)) return;
           const cols = s.term.cols;
           const rows = s.term.rows;
@@ -2159,11 +2152,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         if (window.ClaudeFrame && window.ClaudeFrame.setAppearance) {
           window.ClaudeFrame.setAppearance(resolveClaudeAppearance(s.claudeUi));
         }
-        // OMP tabs follow the same Claude UI appearance (fonts, colours, spacing, zoom).
-        if (window.TspView && window.ClaudeFrame && window.ClaudeFrame.appearanceCss) {
-          const a = resolveClaudeAppearance(s.claudeUi);
-          window.TspView.setAppearance(a, a ? window.ClaudeFrame.appearanceCss(a, '.tsp-root') : '');
-        }
         const theme = resolveTheme(s);
         applyChromeColors(s, theme);
         document.documentElement.style.setProperty('--term-bg', theme.background);
@@ -2280,7 +2268,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       function sessionIconHtml(sess) {
         if (!sess) return ICON_TERMINAL;
         if (sess.kind === 'claude') return ICON_CLAWD;
-        if (sess.kind === 'omp2' || sess.kind === 'ompv') return ICON_OMP;
+        if (sess.kind === 'ompv') return ICON_OMP;
         return terminalRunsClaude(sess) ? ICON_CLAWD : ICON_TERMINAL;
       }
       function updateTabIcon(sess) {
@@ -2314,39 +2302,8 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       let focusOnSessionCreated = false;
 
       function onSessionCreated(id, title, restoring, kind, resume, fork, prompt) {
-        if (kind === 'omp2') {
-          // OMP tab: omp's own TUI drawn from TSP (res/webview/omp2/tspView.js).
-          const host = document.createElement('div');
-          host.className = 'term-pane claude omp2';
-          host.dataset.id = id;
-          termHost.appendChild(host);
-          const view = window.TspView.create({
-            id,
-            onInput: (data) => vscode.postMessage({ type: 'input', id, data }),
-            onEvent: (event) => vscode.postMessage({ type: 'tspEvent', id, event }),
-            onImage: (mime, data) => vscode.postMessage({ type: 'omp2Image', id, mime, data }),
-            onFocus: (focused) => vscode.postMessage({ type: 'ompFocus', focused }),
-            onOpen: (href) => vscode.postMessage({ type: 'ompOpen', id, href }),
-            onDropFiles: (paths) => vscode.postMessage({ type: 'ompDropFiles', id, paths }),
-          });
-          host.appendChild(view.el);
-          const label = title || 'OMP';
-          const tab = buildTabDom(id, label, ICON_OMP);
-          // view stands in for a Claude UI frame (focus, dispose, post) in the shared tab code.
-          sessions.set(id, {
-            id, kind: 'omp2', omp2: view, claude: view, host, tab, exited: false, cols: 0, rows: 0,
-            defaultTitle: label, shownTitle: label, rawTitle: '',
-          });
-          if (restoring) return;
-          layout.addTab(id);
-          if (focusOnSessionCreated) {
-            focusOnSessionCreated = false;
-            requestAnimationFrame(() => view.focus());
-          }
-          return;
-        }
         if (kind === 'ompv') {
-          // OMP2 UI tab: omp's TSP document drawn by the Claude UI app's 'omp' page, in its iframe.
+          // OMP tab: omp's TSP document drawn by the Claude UI app's 'omp' page, in its iframe.
           // Its messages are not uic protocol: onOmpvMessage turns them into the OMP host messages.
           const host = document.createElement('div');
           host.className = 'term-pane claude ompv';
@@ -2355,11 +2312,11 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           const frame = window.ClaudeFrame.create({
             id,
             page: 'omp',
-            title: 'OMP2 UI',
+            title: 'OMP (experimental)',
             onMessage: (message) => onOmpvMessage(id, message),
           });
           host.appendChild(frame.el);
-          const label = title || 'OMP2';
+          const label = title || 'OMP';
           const tab = buildTabDom(id, label, ICON_OMP);
           sessions.set(id, {
             id, kind: 'ompv', claude: frame, tspFrame: frame, host, tab, exited: false, cols: 0, rows: 0,
@@ -2541,11 +2498,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
             }
             continue;
           }
-          if (s.omp2) {
-            s.omp2.reset(snap.tsp || null);
-            if (snap.exited) s.omp2.setExited(snap.exitCode, () => vscode.postMessage({ type: 'restart', id: snap.id }));
-            continue;
-          }
           if (s.claude) {
             // The rebuilt iframe reopens the conversation from ~/.claude (snap.resume).
             if (snap.title) {
@@ -2605,14 +2557,6 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         vscode.postMessage({ type: 'createSession', kind: 'terminal', cols, rows, agent });
       }
 
-      function startOmp() {
-        const sess = sessions.get(activeId);
-        const cols = sess && sess.term ? sess.term.cols : 100;
-        const rows = sess && sess.term ? sess.term.rows : 30;
-        focusOnSessionCreated = true;
-        vscode.postMessage({ type: 'createSession', kind: 'omp2', cols, rows });
-      }
-
       function startOmpV() {
         const sess = sessions.get(activeId);
         const cols = sess && sess.term ? sess.term.cols : 100;
@@ -2621,7 +2565,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         vscode.postMessage({ type: 'createSession', kind: 'ompv', cols, rows });
       }
 
-      // Upward message from an OMP2 UI iframe (webview-ui/claude/src/omp/bridge.ts)
+      // Upward message from an OMP tab's iframe (webview-ui/claude/src/omp/bridge.ts)
       function onOmpvMessage(id, m) {
         if (!m || typeof m.type !== 'string') return;
         const s = sessions.get(id);
@@ -2701,8 +2645,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         agentMenu.textContent = '';
         addMenuItem(agentMenu, ICON_TERMINAL, 'Terminal', '', false, () => startSession());
         addMenuItem(agentMenu, ICON_CLAWD, 'Claude UI', '', false, () => startClaudeUI());
-        addMenuItem(agentMenu, ICON_OMP, 'OMP UI', '', false, () => startOmp());
-        addMenuItem(agentMenu, ICON_OMP, 'OMP2 UI', '', false, () => startOmpV());
+        addMenuItem(agentMenu, ICON_OMP, 'OMP (experimental)', '', false, () => startOmpV());
         if (agentList.length === 0) return;
         const sep = document.createElement('div');
         sep.className = 'agent-menu-sep';
@@ -3014,8 +2957,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           if (s && s.term) s.term.write(msg.data);
         } else if (msg.type === 'tsp') {
           const s = sessions.get(msg.id);
-          if (s && s.omp2) s.omp2.apply(msg.msg);
-          else if (s && s.tspFrame) s.tspFrame.post({ type: 'omp', msg: msg.msg });
+          if (s && s.tspFrame) s.tspFrame.post({ type: 'omp', msg: msg.msg });
         } else if (msg.type === 'claudeUi') {
           // Protocol message for one Claude UI tab, or for all of them when id is unset.
           sessions.forEach((s) => {
@@ -3031,8 +2973,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           applySessionTitle(s);
         } else if (msg.type === 'exit') {
           const s = sessions.get(msg.id);
-          if (s && s.omp2) s.omp2.setExited(msg.code, () => vscode.postMessage({ type: 'restart', id: msg.id }));
-          else if (s && s.tspFrame) { s.exited = true; s.tspFrame.post({ type: 'omp', msg: { t: 'exit', code: msg.code } }); }
+          if (s && s.tspFrame) { s.exited = true; s.tspFrame.post({ type: 'omp', msg: { t: 'exit', code: msg.code } }); }
           else if (s) markExited(s, msg.id, msg.code);
         } else if (msg.type === 'error') {
           showError('PTY error: ' + msg.message);

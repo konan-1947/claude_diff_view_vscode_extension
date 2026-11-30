@@ -671,8 +671,8 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
             this.sessions.createClaude(msg.cols, msg.rows);
             return;
           }
-          if (msg.kind === 'omp2' || msg.kind === 'ompv') {
-            this.sessions.createOmp2(msg.cols, msg.rows, { kind: msg.kind });
+          if (msg.kind === 'ompv') {
+            this.sessions.createOmp2(msg.cols, msg.rows);
             return;
           }
           const id = this.sessions.create(msg.cols, msg.rows);

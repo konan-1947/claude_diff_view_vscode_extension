@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Dev tool (not shipped): draws a TSP snapshot written by omp-tsp-probe.py with the
- * OMP2 UI page (dist/claude-ui, page 'omp', source webview-ui/claude/src/omp/) inside an
+ * OMP page (dist/claude-ui, page 'omp', source webview-ui/claude/src/omp/) inside an
  * iframe, as the terminal webview does, then screenshots it with headless Chrome.
  * Run `npm run compile` first.
  *

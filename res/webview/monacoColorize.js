@@ -1,11 +1,11 @@
 /*
- * Syntax colours for iframes of the terminal webview (OMP2 UI tabs), from the Monaco
+ * Syntax colours for iframes of the terminal webview (OMP tabs), from the Monaco
  * already used by the file preview. Monaco is loaded here, in the parent, on first use;
  * a same-origin iframe calls window.parent.aiCliColorize.lines(text, lang).
  *
  * lines() resolves the coloured HTML of each line (Monaco's colorize, with &nbsp; turned
  * back into spaces so long lines can wrap), or null when the language is unknown or
- * Monaco cannot load. Shares its loading promise with tspView.js (window.__aiCliFileMonaco).
+ * Monaco cannot load. Shares its loading promise with the file preview (window.__aiCliFileMonaco).
  */
 (function () {
   'use strict';

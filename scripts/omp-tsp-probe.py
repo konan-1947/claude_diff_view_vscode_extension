@@ -3,7 +3,7 @@
 Dev tool (not shipped): runs the real omp TUI in a PTY that answers as the Tern
 terminal, the same way src/omp2/tspEngine.ts does, and records the TSP node
 document omp describes. Use it to check, after an omp update, that omp still
-sends only the node kinds tspView.js draws and the roles the engine relies on
+sends only the node kinds the OMP page draws and the roles the engine relies on
 (omp.tool.edit / omp.tool.write for DiffManager snapshots).
 
   python3 -I scripts/omp-tsp-probe.py --out /tmp/probe [--cwd DIR] [--steps steps.json] [-- omp args]
@@ -25,7 +25,7 @@ ap.add_argument('--out', required=True)
 ap.add_argument('--cwd')
 ap.add_argument('--steps')
 ap.add_argument('--keep-session', action='store_true', help='let omp save the session (default: --no-session)')
-ap.add_argument('--report', action='store_true', help='at the end, list kind.prop pairs omp sent that tspView.js / the OMP2 UI never read')
+ap.add_argument('--report', action='store_true', help='at the end, list kind.prop pairs omp sent that the OMP page never reads')
 ap.add_argument('omp_args', nargs='*')
 args = ap.parse_args()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -151,7 +151,7 @@ def run(c):
         t = time.time() + c['sleep']
         while time.time() < t: pump(0.2); time.sleep(0.02)
     if c.get('snap'):
-        # The engine's snapshot() shape, for a tspView.js preview (scripts/omp-tsp-preview.js)
+        # The engine's snapshot() shape, for a preview (scripts/omp-vue-preview.js)
         snap = {'sf': sf, 'focus': focus, 'blobs': blobs,
                 'nodes': {i: {'k': n['k'], 'p': n['p'], 'c': n['c'], 'parent': n['parent']} for i, n in nodes.items()}}
         json.dump(snap, open(D + '/snap-' + c['snap'] + '.json', 'w'), ensure_ascii=False)
@@ -171,7 +171,7 @@ def note_props(kind, props):
 def props_read(text):
     return set(re.findall(r'\.([A-Za-z_][A-Za-z0-9_]*)\b', text))
 def omp2_sources():
-    # the OMP2 UI renderer: webview-ui/claude/src/omp (Vue components and helpers)
+    # the OMP page: webview-ui/claude/src/omp (Vue components and helpers)
     base = os.path.join(ROOT, 'webview-ui', 'claude', 'src', 'omp')
     out = []
     for d, _, files in os.walk(base):
@@ -180,8 +180,7 @@ def omp2_sources():
     return '\n'.join(out)
 def report():
     views = [
-        ('tspView.js (OMP UI)', props_read(open(os.path.join(ROOT, 'res', 'webview', 'omp2', 'tspView.js'), encoding='utf-8').read())),
-        ('webview-ui/claude/src/omp (OMP2 UI)', props_read(omp2_sources())),
+        ('webview-ui/claude/src/omp', props_read(omp2_sources())),
     ]
     for name, read in views:
         print('\nprops omp sent that %s never reads (kind.prop  count  sample):' % name)

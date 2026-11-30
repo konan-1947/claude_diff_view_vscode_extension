@@ -12,7 +12,6 @@ import { LayoutNode, SessionKind, SessionSnapshot } from './terminalTypes';
 const SCROLLBACK_LINES = 3000;
 const CLAUDE_TITLE_FALLBACK = 'Claude Code';
 const OMP_TITLE = 'OMP';
-const OMPV_TITLE = 'OMP2';
 
 interface BaseRecord {
   id: string;
@@ -60,20 +59,20 @@ export interface ChatTabStart {
 }
 
 /**
- * OMP tabs: the omp TUI over the Tern Surface Protocol. `omp2` is drawn by tspView.js,
- * `ompv` (OMP2 UI) by the Vue page of the Claude UI app (webview-ui/claude/src/omp/).
+ * OMP tabs ("OMP (experimental)", kind `ompv`): the omp TUI over the Tern Surface Protocol,
+ * drawn by the Vue page of the Claude UI app (webview-ui/claude/src/omp/).
  */
 interface Omp2Record extends BaseRecord {
-  kind: 'omp2' | 'ompv';
+  kind: 'ompv';
   engine: TspEngine;
   subs: vscode.Disposable[];
 }
 
 type SessionRecord = TerminalRecord | ClaudeRecord | Omp2Record;
 
-/** An OMP tab of either renderer: a TspEngine behind it. */
+/** An OMP tab: a TspEngine behind it. */
 function isTsp(rec: SessionRecord): rec is Omp2Record {
-  return rec.kind === 'omp2' || rec.kind === 'ompv';
+  return rec.kind === 'ompv';
 }
 
 /**
@@ -207,10 +206,10 @@ export class TerminalSessionStore implements vscode.Disposable {
   }
 
   /** Opens an OMP tab: omp's TUI in a PTY that speaks TSP. */
-  createOmp2(cols: number, rows: number, start: { resume?: string; title?: string; kind?: 'omp2' | 'ompv' } = {}): string {
+  createOmp2(cols: number, rows: number, start: { resume?: string; title?: string } = {}): string {
     const id = this.nextId();
-    const kind = start.kind ?? 'omp2';
-    const baseTitle = kind === 'ompv' ? OMPV_TITLE : OMP_TITLE;
+    const kind = 'ompv';
+    const baseTitle = OMP_TITLE;
     this.cleanOmpImages();
     const engine = new TspEngine(sessionCwd(), cols, rows, (absPath, written) => this.ompBeforeWrite?.(absPath, written), start.resume);
     const rec: Omp2Record = {
@@ -430,7 +429,8 @@ export class TerminalSessionStore implements vscode.Disposable {
         id = this.createClaude(80, 24, tab.sessionId, { forkOf: tab.forkOf });
         if (tab.title) this.setClaudeTitle(id, tab.title);
       } else if (tab.kind === 'omp2' || tab.kind === 'ompv') {
-        id = this.createOmp2(100, 30, { resume: tab.ompSessionId, title: tab.title, kind: tab.kind });
+        // 'omp2': a tab of the removed tspView.js renderer, reopened as the current OMP tab
+        id = this.createOmp2(100, 30, { resume: tab.ompSessionId, title: tab.title?.replace(/^OMP2?(?=:|$)/, OMP_TITLE) });
       } else {
         continue;
       }
@@ -570,7 +570,9 @@ const PERSIST_KEY = 'ai-cli-diff-view.chatTabs';
 
 type PersistedTab =
   | { id: string; kind: 'claude'; title: string; sessionId?: string; forkOf?: string }
-  | { id: string; kind: 'omp2' | 'ompv'; title: string; ompSessionId?: string };
+  | { id: string; kind: 'ompv'; title: string; ompSessionId?: string }
+  /** saved before the tspView.js renderer was removed: read only */
+  | { id: string; kind: 'omp2'; title: string; ompSessionId?: string };
 
 interface PersistedChats {
   v: 1;

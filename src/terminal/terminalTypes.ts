@@ -133,10 +133,10 @@ export const MAX_FILE_LINES_CEILING = 200000;
 export const MAX_AUTO_OPEN_DIFFS_CEILING = 1000;
 
 /**
- * `omp2`: an OMP tab, omp's own TUI over the Tern Surface Protocol (src/omp2/tspEngine.ts), drawn by tspView.js.
- * `ompv`: "OMP2 UI", the same engine drawn by the Claude UI app's `omp` page (webview-ui/claude/src/omp/).
+ * `ompv`: an OMP tab ("OMP (experimental)"), omp's own TUI over the Tern Surface Protocol
+ * (src/omp2/tspEngine.ts) drawn by the Claude UI app's `omp` page (webview-ui/claude/src/omp/).
  */
-export type SessionKind = 'terminal' | 'claude' | 'omp2' | 'ompv';
+export type SessionKind = 'terminal' | 'claude' | 'ompv';
 
 /**
  * Pane layout of the terminal webview (res/webview/paneLayout.js): a split tree whose

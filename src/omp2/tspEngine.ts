@@ -10,7 +10,7 @@ import { PtySession } from '../terminal/ptySession';
  * OMP tabs: the real omp TUI, run in a PTY that pretends to be the
  * Tern terminal. omp then describes its whole screen over the Tern Surface
  * Protocol (TSP, docs.stencil.so/tern/protocol) instead of painting cells, and
- * res/webview/omp2/tspView.js draws that document as HTML.
+ * the Claude UI app's omp page (webview-ui/claude/src/omp/) draws that document.
  *
  * Wire (in-band on the PTY): program → terminal `ESC _ tsp;<verb>;<json> ESC \\`
  * (q query, o open surface, f frame of ops, b blob, s stylesheet, x close);
@@ -25,9 +25,9 @@ const ST = ESC + '\\';
 /** Tern version announced in the env and the hello reply (omp only checks the protocol version). */
 const TERN_VERSION = '0.9.36';
 /**
- * The node kinds tspView.js draws. omp falls back to rows for a kind the hello reply lacks, so
+ * The node kinds the OMP page draws. omp falls back to rows for a kind the hello reply lacks, so
  * announce only these: a kind announced but not drawn would show as a bare text block. Keep this
- * list in step with render() in res/webview/omp2/tspView.js.
+ * list in step with BY_KIND in webview-ui/claude/src/omp/registry.ts.
  */
 const KINDS = ['col', 'row', 'card', 'section', 'rule', 'spacer', 'text', 'md', 'code', 'diff', 'ansi',
   'image', 'kv', 'stats', 'table', 'badge', 'kbd', 'icon', 'spinner', 'shimmer', 'elapsed', 'progress',
