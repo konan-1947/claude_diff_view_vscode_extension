@@ -200,7 +200,7 @@
   import type { Session } from '../core/Session';
   import type { ToolContext } from '../types/tool';
   import type { AttachmentItem } from '../types/attachment';
-  import { convertFileToAttachment } from '../types/attachment';
+  import { convertFileToAttachment, isInlineMediaType } from '../types/attachment';
   import ChatInputBox from '../components/ChatInputBox.vue';
   import MessageQueueList from '../components/MessageQueueList.vue';
   import BackgroundTasksList from '../components/BackgroundTasksList.vue';
@@ -1262,6 +1262,17 @@ import ClaudeCodeLogo from '../components/ClaudeCodeLogo.vue';
       const conversions = await Promise.all(
         Array.from(files).map(convertFileToAttachment)
       );
+
+      // Binary files the message cannot carry are saved by the host and sent as a path
+      const toSave = conversions.filter((a) => !isInlineMediaType(a.mediaType));
+      if (toSave.length) {
+        const connection = await runtime!.sessionStore.getConnection();
+        await Promise.all(toSave.map(async (a) => {
+          const res = await connection.saveAttachment(a.fileName, a.data);
+          a.path = res?.path;
+          a.data = '';
+        }));
+      }
 
       // Add to the attachment list
       attachments.value = [...attachments.value, ...conversions];

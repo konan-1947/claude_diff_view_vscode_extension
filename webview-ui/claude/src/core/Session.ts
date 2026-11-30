@@ -6,6 +6,7 @@ import type { SessionSummary } from './types';
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import { processAndAttachMessage /*, mergeConsecutiveReadMessages */ } from '../utils/messageUtils';
 import { LiveActivity } from './LiveActivity';
+import { decodeBase64Utf8 } from '../types/attachment';
 import { Message as MessageModel } from '../models/Message';
 import { ContentBlockWrapper } from '../models/ContentBlockWrapper';
 import type { NoticeBlock } from '../models/ContentBlock';
@@ -59,6 +60,8 @@ export interface AttachmentPayload {
   mediaType: string;
   data: string;
   fileSize?: number;
+  /** saved by the host (a file that cannot go inline): sent as its path */
+  path?: string;
 }
 
 const IMAGE_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
@@ -1437,6 +1440,11 @@ This may or may not be related to the current task.</ide_selection>`
 
     for (const attachment of attachments) {
       const { fileName, mediaType, data } = attachment;
+      if (attachment.path) {
+        // as the TUI does with a dropped file: Claude gets the path and reads it with its tools
+        content.push({ type: 'text', text: `Attached file "${fileName}": ${attachment.path}` });
+        continue;
+      }
       if (!data) {
         console.error(`Attachment missing data: ${fileName}`);
         continue;
@@ -1458,7 +1466,7 @@ This may or may not be related to the current task.</ide_selection>`
 
       if (normalizedType === 'text/plain') {
         try {
-          const decoded = typeof globalThis.atob === 'function' ? globalThis.atob(data) : '';
+          const decoded = decodeBase64Utf8(data);
           content.push({
             type: 'document',
             source: {

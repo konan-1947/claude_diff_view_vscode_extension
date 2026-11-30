@@ -126,6 +126,7 @@ import {
     handleExec,
     handleListFiles,
     handleStatPath,
+    handleSaveAttachment,
     handleOpenContent,
     handleOpenURL,
     handleOpenConfigFile,
@@ -1032,6 +1033,9 @@ export class ClaudeAgentService implements IClaudeAgentService {
 
         case "stat_path_request":
             return handleStatPath(request as any, this.handlerContext);
+
+        case "save_attachment_request":
+            return handleSaveAttachment(request as any);
 
             // Process operations
             case "exec":

@@ -44,6 +44,8 @@ import type {
     ListFilesResponse,
     StatPathRequest,
     StatPathResponse,
+    SaveAttachmentRequest,
+    SaveAttachmentResponse,
     OpenContentRequest,
     OpenContentResponse,
     OpenURLRequest,
@@ -839,6 +841,21 @@ export async function handleListFiles(
         type: "list_files_response",
         files: await fileSystemService.findFiles(request.pattern, cwd)
     };
+}
+
+/**
+ * Save an attached file under the temp dir (one folder per file, so it keeps its
+ * own name) and return the path; the message names that path for Claude to read
+ */
+export async function handleSaveAttachment(
+    request: SaveAttachmentRequest
+): Promise<SaveAttachmentResponse> {
+    const name = path.basename(String(request.fileName || 'file')).replace(/[\\/:*?"<>|]/g, '_') || 'file';
+    const dir = path.join(os.tmpdir(), 'ai-cli-diff-view-claude', `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    await fs.promises.mkdir(dir, { recursive: true });
+    const target = path.join(dir, name);
+    await fs.promises.writeFile(target, Buffer.from(String(request.data || ''), 'base64'));
+    return { type: "save_attachment_response", path: target };
 }
 
 /**

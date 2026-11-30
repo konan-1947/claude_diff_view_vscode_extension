@@ -1092,6 +1092,22 @@ export interface StatPathRequest {
     paths: string[];
 }
 
+/**
+ * Save an attached file that cannot go inline (not an image, PDF or text) to a
+ * temp file, so the message can name its path, as the TUI does with a dropped file
+ */
+export interface SaveAttachmentRequest {
+    type: "save_attachment_request";
+    fileName: string;
+    /** base64, without the data: prefix */
+    data: string;
+}
+
+export interface SaveAttachmentResponse {
+    type: "save_attachment_response";
+    path: string;
+}
+
 export interface StatPathResponse {
     type: "stat_path_response";
     entries: Array<{
@@ -1545,6 +1561,7 @@ export type WebViewRequest =
     | ListFilesRequest
     | OpenURLRequest
     | StatPathRequest
+    | SaveAttachmentRequest
     | OpenConfigFileRequest
     | OpenConfigFileRequest
     | OpenClaudeInTerminalRequest
@@ -1612,6 +1629,7 @@ export type WebViewRequestResponse =
     | ListFilesResponse
     | OpenURLResponse
     | StatPathResponse
+    | SaveAttachmentResponse
     | OpenConfigFileResponse
     | OpenConfigFileResponse
     | OpenClaudeInTerminalResponse

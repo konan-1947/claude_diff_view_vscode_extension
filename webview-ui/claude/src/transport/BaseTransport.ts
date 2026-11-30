@@ -397,6 +397,10 @@ export abstract class BaseTransport {
   listFiles(pattern?: string, signal?: AbortSignal): Promise<any> {
     return this.sendRequest({ type: "list_files_request", pattern }, undefined, signal);
   }
+  /** saves a file that cannot be sent inline; resolves { path } */
+  saveAttachment(fileName: string, data: string): Promise<any> {
+    return this.sendRequest({ type: "save_attachment_request", fileName, data } as any);
+  }
   statPaths(paths: string[]): Promise<any> {
     return this.sendRequest({ type: "stat_path_request", paths });
   }
