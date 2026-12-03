@@ -8,7 +8,7 @@ import {
 } from './services/serviceRegistry';
 import { VSCodeTransport } from './services/claude/transport/VSCodeTransport';
 import type { IClaudeAgentService as AgentServiceApi } from './services/claude/ClaudeAgentService';
-import type { IClaudeSdkService as SdkServiceApi } from './services/claude/ClaudeSdkService';
+import type { IClaudeSdkService as SdkServiceApi, BeforeFileWrite } from './services/claude/ClaudeSdkService';
 import type { IWebViewService as WebViewServiceApi } from './services/webViewService';
 
 /**
@@ -27,7 +27,7 @@ export interface ClaudeUiBackend extends vscode.Disposable {
 
 export function createClaudeUiBackend(
   context: vscode.ExtensionContext,
-  beforeFileWrite: (filePath: string) => Promise<void> | void,
+  beforeFileWrite: BeforeFileWrite,
   afterFileWrite: (filePath: string) => void,
 ): ClaudeUiBackend {
   const builder = new InstantiationServiceBuilder();

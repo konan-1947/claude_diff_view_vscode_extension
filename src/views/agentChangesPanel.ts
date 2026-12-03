@@ -2,7 +2,9 @@ import * as vscode from 'vscode';
 import { DiffManager, DiffPreviewMetadata } from '../diff/diffManager';
 import { coalesce } from '../util/coalesce';
 import { SCROLLBAR_CSS } from '../util/scrollbarCss';
-import { isSameFile, PENDING_TREE_CSS, renderPendingTree } from './pendingTree';
+import { SessionRow } from '../sessions/sessionTypes';
+import { renderSessionList, SESSION_LIST_CLIENT, SESSION_LIST_CSS } from '../sessions/sessionRowsHtml';
+import { isSameFile, PENDING_TREE_CSS, PendingSessionGroup, renderPendingTree, renderPendingTreeGrouped } from './pendingTree';
 
 export interface AgentChangesActions {
   toggleDiff: () => void;
@@ -11,12 +13,23 @@ export interface AgentChangesActions {
   toggleAgentMode: () => void;
 }
 
+/** The Sessions page of this panel (same rows as the terminal's Sessions menu). */
+export interface AgentChangesSessions {
+  rows: (metadata: DiffPreviewMetadata[]) => SessionRow[];
+  isWatch: () => boolean;
+  currentTabId: () => string | undefined;
+  focusTab: (tabId: string) => void;
+  openFiles: (key: string) => void;
+}
+
 // Custom AI CLI Diff View icon set: 24 grid, 20 live area, round caps/joins.
 // 18px with stroke-width 2.4 renders a ~1.8px stroke at this size.
 const ICON_ATTRS = 'viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
 // Terminal screen with a prompt chevron and a solid block cursor.
 const ICON_TERMINAL = `<svg class="btn-icon" ${ICON_ATTRS}><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 9l3 3-3 3"/><rect x="12.5" y="12.5" width="4" height="3.5" rx="1" fill="currentColor" stroke="none"/></svg>`;
 const ICON_INFO = `<svg ${ICON_ATTRS}><circle cx="12" cy="12" r="8.75"/><path d="M12 11v5.5"/><path d="M12 7.5h.01"/></svg>`;
+// Three dots and lines: the agent sessions list.
+const ICON_SESSIONS = `<svg ${ICON_ATTRS}><circle cx="5.5" cy="6.5" r="1.6"/><circle cx="5.5" cy="12" r="1.6"/><circle cx="5.5" cy="17.5" r="1.6"/><path d="M10 6.5h10M10 12h10M10 17.5h6"/></svg>`;
 // Two sliders instead of a generic gear.
 const ICON_SETTINGS = `<svg ${ICON_ATTRS}><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2.5"/><circle cx="15" cy="16" r="2.5"/></svg>`;
 
@@ -34,6 +47,13 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
   private activeFilePath?: string;
   private metadata: DiffPreviewMetadata[] = [];
   private generation = 0;
+  /** 'sessions': the panel lists the agent sessions instead of the pending files. */
+  private page: 'changes' | 'sessions' = 'changes';
+  /** The page the webview's HTML was last built for (a sessions refresh then only posts the list). */
+  private shownPage: 'changes' | 'sessions' | undefined;
+  /** Something outside the list changed (header buttons, footer): rebuild the whole page. */
+  private headerDirty = true;
+  private footerWatch = false;
   private readonly refreshSoon = coalesce(() => {
     if (this.active) { void this.refresh(); }
   });
@@ -43,6 +63,10 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
     private readonly diffManager: DiffManager,
     private readonly openPendingFile: (filePath: string) => boolean,
     private readonly actions: AgentChangesActions,
+    /** Agent mode kiểu Watch: pending files grouped by session; undefined in Review. */
+    private readonly groupBySession?: (metadata: DiffPreviewMetadata[]) => PendingSessionGroup[] | undefined,
+    private readonly markSessionSeen?: (key: string) => void,
+    private readonly sessions?: AgentChangesSessions,
   ) {
     // A burst of agent writes fires this once or twice per file; refresh once per burst instead.
     this.diffDisposable = this.diffManager.onDidChangeDiffs(() => {
@@ -52,6 +76,9 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
 
   resolveWebviewView(webviewView: vscode.WebviewView): void {
     this.view = webviewView;
+    this.headerDirty = true;
+    // The view's title row shows the project, not a fixed "Pending files".
+    webviewView.title = vscode.workspace.name ?? 'Pending files';
     webviewView.webview.options = {
       enableScripts: true,
       localResourceRoots: [
@@ -67,6 +94,16 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
       const msg = message as { type?: string; path?: unknown };
       if (msg.type === 'open' && typeof msg.path === 'string') {
         this.openPendingFile(msg.path);
+      } else if (msg.type === 'seenSession' && typeof (message as { key?: unknown }).key === 'string') {
+        this.markSessionSeen?.((message as { key: string }).key);
+      } else if (msg.type === 'focusTab' && typeof (message as { id?: unknown }).id === 'string') {
+        this.sessions?.focusTab((message as { id: string }).id);
+      } else if (msg.type === 'openSessionFiles' && typeof (message as { key?: unknown }).key === 'string') {
+        this.sessions?.openFiles((message as { key: string }).key);
+      } else if (msg.type === 'openFile' && typeof msg.path === 'string') {
+        this.openPendingFile(msg.path);
+      } else if (msg.type === 'markSessionSeen' && typeof (message as { key?: unknown }).key === 'string') {
+        this.markSessionSeen?.((message as { key: string }).key);
       } else if (msg.type === 'acceptAllChanges') {
         void vscode.commands.executeCommand('ai-cli-diff-view.acceptAllChanges');
       } else if (msg.type === 'action') {
@@ -74,6 +111,11 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
         if (action === 'toggleDiff') { this.actions.toggleDiff(); }
         if (action === 'showIntroduce') { this.actions.showIntroduce(); }
         if (action === 'showSettings') { this.actions.showSettings(); }
+        if (action === 'showSessions') {
+          this.page = this.page === 'sessions' ? 'changes' : 'sessions';
+          this.headerDirty = true;
+          this.render();
+        }
         if (action === 'toggleAgentMode') { this.actions.toggleAgentMode(); }
       }
     });
@@ -89,8 +131,14 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
     void this.refresh();
   }
 
+  /** Grouping inputs changed (attribution, session labels, Agent mode style). */
+  scheduleRefresh(): void {
+    if (this.active) { this.refreshSoon.schedule(); }
+  }
+
   setAgentMode(active: boolean): void {
     this.active = active;
+    this.headerDirty = true;
     this.showAgentActions = active;
     if (!active) {
       this.previewOpen = false;
@@ -109,6 +157,7 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
 
   setPreviewOpen(open: boolean): void {
     this.previewOpen = open;
+    this.headerDirty = true;
     this.render();
   }
 
@@ -123,12 +172,39 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
     this.render();
   }
 
+  private sessionListHtml(): string {
+    if (!this.sessions) { return ''; }
+    return renderSessionList(this.sessions.rows(this.metadata), {
+      watch: this.sessions.isWatch(),
+      currentTabId: this.sessions.currentTabId(),
+      iconBase: this.view ? this.view.webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'file-icons')).toString() + '/' : '',
+    });
+  }
+
   private render(): void {
+    // Watch has no accepting, only "seen": the footer says so (same action, the snapshots go).
+    const watchNow = !!this.sessions?.isWatch();
+    if (watchNow !== this.footerWatch) { this.footerWatch = watchNow; this.headerDirty = true; }
+    // Sessions page already up: swap the list in place, so scroll, focus and expanded rows stay.
+    if (this.view && this.page === 'sessions' && this.shownPage === 'sessions' && this.sessions && !this.headerDirty) {
+      void this.view.webview.postMessage({ type: 'sessionList', html: this.sessionListHtml() });
+      return;
+    }
+    this.headerDirty = false;
+    this.shownPage = this.page === 'sessions' && this.sessions ? 'sessions' : 'changes';
     if (!this.view) { return; }
     const iconBase = this.view.webview.asWebviewUri(
       vscode.Uri.joinPath(this.extensionUri, 'media', 'file-icons'),
     ).toString() + '/';
-    const rows = renderPendingTree(this.metadata, this.activeFilePath, iconBase);
+    const showSessions = this.page === 'sessions' && !!this.sessions;
+    const watch = this.footerWatch;
+    const groups = showSessions ? undefined : this.groupBySession?.(this.metadata);
+    const rows = groups
+      ? renderPendingTreeGrouped(groups, this.activeFilePath, iconBase)
+      : renderPendingTree(this.metadata, this.activeFilePath, iconBase);
+    const body = showSessions
+      ? `<div class="sessions-list" id="session-list">${this.sessionListHtml()}</div>`
+      : `<div class="pending-tree">${rows}</div>`;
     const toggleLabel = this.previewOpen ? 'Back to terminal' : 'View diff';
     const appIconBase = this.view.webview.asWebviewUri(
       vscode.Uri.joinPath(this.extensionUri, 'media', 'icons'),
@@ -143,6 +219,7 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
     const agentIcon = `<img class="btn-icon" src="${appIconBase}/agent-mode.svg" alt="" aria-hidden="true">`;
     const header = this.showAgentActions ? `<header class="panel-header">
   <button class="view-diff" data-action="toggleDiff" title="${toggleLabel}" aria-label="${toggleLabel}">${toggleIcon}<span class="btn-label">${toggleLabel}</span></button>
+  <button data-action="showSessions" class="${showSessions ? 'on' : ''}" title="${showSessions ? 'Back to pending files' : 'Sessions'}" aria-label="Sessions" aria-pressed="${showSessions}">${ICON_SESSIONS}</button>
   <button data-action="showIntroduce" title="Introduce" aria-label="Introduce">${ICON_INFO}</button>
   <button data-action="showSettings" title="Settings" aria-label="Settings">${ICON_SETTINGS}</button>
   <button class="agent-mode" data-action="toggleAgentMode" title="Turn off Agent mode" aria-label="Turn off Agent mode">${agentIcon}<span class="btn-label">Exit Agent mode</span></button>
@@ -192,25 +269,37 @@ ${SCROLLBAR_CSS}
   .pending-accept-all:disabled { opacity: .45; cursor: default; }
   .pending-accept-all:focus-visible { outline: 1px solid var(--vscode-focusBorder, #007fd4); outline-offset: 1px; }
 ${PENDING_TREE_CSS}
+${SESSION_LIST_CSS}
+  .sessions-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 6px; --ss-bg: var(--vscode-sideBar-background); }
+  .panel-header button.on { background: var(--vscode-toolbar-activeBackground, rgba(128,128,128,.28)); opacity: 1; }
 </style>
 </head>
 <body>
 ${header}
-<div class="pending-tree">${rows}</div>
+${body}
 <div class="pending-foot">
   <div class="pending-cat" aria-hidden="true"></div>
-  <button id="accept-all" class="pending-accept-all" type="button"${hasPending ? '' : ' disabled'}>Accept All Changes</button>
+${watch ? '' : `  <button id="accept-all" class="pending-accept-all" type="button"${hasPending ? '' : ' disabled'}>Accept All Changes</button>`}
 </div>
+<script>${SESSION_LIST_CLIENT}</script>
 <script>
   const vscode = acquireVsCodeApi();
   document.querySelectorAll('[data-action]').forEach((el) => {
     el.addEventListener('click', () => vscode.postMessage({ type: 'action', action: el.dataset.action }));
   });
-  document.getElementById('accept-all').addEventListener('click', () => vscode.postMessage({ type: 'acceptAllChanges' }));
-  document.querySelectorAll('[data-folder-toggle]').forEach((el) => {
+  document.getElementById('accept-all')?.addEventListener('click', () => vscode.postMessage({ type: 'acceptAllChanges' }));
+  document.querySelectorAll('body > .pending-tree [data-folder-toggle]').forEach((el) => {
     el.addEventListener('click', () => el.parentElement.classList.toggle('collapsed'));
   });
-  document.querySelectorAll('[data-path]').forEach((el) => {
+  const sessionRoot = document.getElementById('session-list');
+  if (sessionRoot) {
+    const list = window.aiCliSessionList(sessionRoot, (m) => vscode.postMessage(m));
+    window.addEventListener('message', (e) => { if (e.data && e.data.type === 'sessionList') list.set(e.data.html); });
+  }
+  document.querySelectorAll('body > .pending-tree [data-seen-session]').forEach((el) => {
+    el.addEventListener('click', (e) => { e.stopPropagation(); vscode.postMessage({ type: 'seenSession', key: el.dataset.seenSession }); });
+  });
+  document.querySelectorAll('body > .pending-tree [data-path]').forEach((el) => {
     el.addEventListener('click', () => vscode.postMessage({ type: 'open', path: el.dataset.path }));
   });
 </script>

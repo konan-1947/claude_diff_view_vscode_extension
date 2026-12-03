@@ -29,6 +29,11 @@ export class PtySession {
     return this.proc !== undefined;
   }
 
+  /** Process id of the shell (or program) running in this PTY. */
+  get pid(): number | undefined {
+    return this.proc?.pid;
+  }
+
   start(cwd: string, cols: number, rows: number, command?: PtyCommand): void {
     if (this.proc) {
       return;

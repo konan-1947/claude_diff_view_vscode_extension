@@ -1,5 +1,11 @@
 import * as vscode from 'vscode';
 import { DiffManager } from './diff/diffManager';
+import { UNKNOWN_SESSION, claudeSessionKey } from './diff/attributionLedger';
+import { getAgentModeStyle } from './util/agentModeStyle';
+import { SessionMonitor } from './sessions/sessionMonitor';
+import { ClaudeProcessSource } from './sessions/claudeProcessSource';
+import { groupPendingBySession } from './sessions/sessionGroups';
+import { buildSessionRows } from './sessions/sessionRows';
 import { DiffEditorProvider, DIFF_EDITOR_VIEW_TYPE } from './diff/diffWebviewPanel';
 import { IAiRunner } from './runner/aiRunner';
 import { WorkspaceWatcher } from './watcher/workspaceWatcher';
@@ -72,8 +78,10 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
 
   const diffManager       = new DiffManager(context);
   let agentModeActive = false;
+  /** Agent mode kiểu Watch (docs/superpowers/specs/2026-12-03-agent-mode-watch-design.md). */
+  const watchActive = (): boolean => agentModeActive && getAgentModeStyle() === 'watch';
   const workspaceWatcher  = new WorkspaceWatcher(diffManager, () => !agentModeActive);
-  const gitBranchWatcher  = new GitBranchWatcher(diffManager, context.workspaceState, workspaceWatcher);
+  const gitBranchWatcher  = new GitBranchWatcher(diffManager, context.workspaceState, workspaceWatcher, undefined, watchActive);
   const navigationManager = new NavigationManager(diffManager);
   // Write out a burst save still waiting in DiffManager when the window closes or reloads.
   context.subscriptions.push({ dispose: () => diffManager.flushPendingSave() });
@@ -126,6 +134,18 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       showIntroduce: () => agentModeTerminal?.showIntroduce(),
       showSettings: () => agentModeTerminal?.showSettings(),
       toggleAgentMode: () => { void vscode.commands.executeCommand('ai-cli-diff-view.toggleAgentMode'); },
+    },
+    (metadata) => (watchActive() ? groupPendingBySession(metadata, diffManager, sessionMonitor) : undefined),
+    (key) => { diffManager.markSeen(diffManager.pendingFilesOf(key)); },
+    {
+      rows: (metadata) => buildSessionRows(sessionMonitor, diffManager, metadata, terminalSessions.layout),
+      isWatch: () => watchActive(),
+      currentTabId: () => terminalSessions.activeId,
+      focusTab: (tabId) => {
+        terminalSessions.activate(tabId);
+        agentModePanel?.reveal(undefined, false);
+      },
+      openFiles: (key) => { void agentModeTerminal?.openSessionFiles(key); },
     },
   );
   context.subscriptions.push(
@@ -193,6 +213,10 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
         // would delete them. Rebuild the baseline against the new rules.
         workspaceWatcher.rebuildBaselineAfterRuleChange();
       }
+      if (e.affectsConfiguration('ai-cli-diff-view.agentModeStyle')) {
+        agentModeTerminal?.refreshAgentStyle();
+        agentChangesPanel.scheduleRefresh();
+      }
       if (e.affectsConfiguration('ai-cli-diff-view.preventAltMenuFocus')) {
         void applyAltMenuFocus(context).catch((err: unknown) => debugError('altMenuFocus failed', err));
       }
@@ -225,7 +249,8 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   // baseline (synchronous) rather than reading the disk, which may already hold
   // the new content. Once the file is written, only a known baseline is a
   // before-image; otherwise the watcher's own detection handles the write.
-  terminalSessions.ompBeforeWrite = (filePath, alreadyWritten) => {
+  terminalSessions.ompBeforeWrite = (filePath, alreadyWritten, tabId) => {
+    diffManager.recordWrite(filePath, tabId);
     const baseline = workspaceWatcher.baselineOf(filePath);
     if (alreadyWritten && baseline === undefined) return;
     void diffManager.snapshotBefore(filePath, baseline);
@@ -237,7 +262,13 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   // diff that opens afterwards compares against the state before the edit.
   const claudeUi = createClaudeUiBackend(
     context,
-    (filePath) => diffManager.snapshotBefore(filePath),
+    (filePath, { sessionId }) => {
+      // Attribution: the tab owning this conversation; a tab whose session id is not
+      // known yet gets a temporary key, renamed by onTabSession below.
+      const tabId = sessionId ? terminalSessions.claudeTabForSession(sessionId)?.tabId : undefined;
+      diffManager.recordWrite(filePath, tabId ?? (sessionId ? claudeSessionKey(sessionId) : UNKNOWN_SESSION));
+      return diffManager.snapshotBefore(filePath);
+    },
     (filePath) => diffManager.notifyPendingContentChanged(filePath),
   );
   context.subscriptions.push(
@@ -259,14 +290,33 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
         terminalSessions.activate(request.tabId);
       }
     }),
-    claudeUi.webViews.onTabSession(({ tabId, sessionId }) => terminalSessions.setClaudeSession(tabId, sessionId)),
+    claudeUi.webViews.onTabSession(({ tabId, sessionId }) => {
+      terminalSessions.setClaudeSession(tabId, sessionId);
+      diffManager.renameSessionKey(claudeSessionKey(sessionId), tabId);
+    }),
     terminalSessions.onClosed((id) => claudeUi.webViews.releaseTab(id)),
   );
   // "Already open in another tab" goes by the store: it keeps a tab's
   // conversation while the tab's iframe is gone.
   claudeUi.webViews.setSessionOwnerLookup((sessionId, exceptTabId) =>
     terminalSessions.claudeTabForSession(sessionId, exceptTabId));
-  const terminalPanel = new TerminalPanelProvider(context, diffManager, terminalSessions, claudeUi);
+  // Sessions menu + Agent mode kiểu Watch: what each agent tab is doing, who wrote which file,
+  // and when a session's changes count as seen (a message sent while it was idle).
+  const sessionMonitor = new SessionMonitor(terminalSessions);
+  diffManager.setAttributionResolvers(() => sessionMonitor.implicitWriter(), (key) => sessionMonitor.turnOf(key));
+  context.subscriptions.push(
+    sessionMonitor,
+    claudeUi.webViews.onTabActivity(({ tabId, dir, message }) => sessionMonitor.onClaudeUi(tabId, dir, message)),
+    new ClaudeProcessSource(sessionMonitor, terminalSessions, (filePath, key, at) => diffManager.reattributeWrite(filePath, key, at)),
+    diffManager.onDidChangeAttribution(() => agentChangesPanel.scheduleRefresh()),
+    sessionMonitor.onDidChange(() => agentChangesPanel.scheduleRefresh()),
+    terminalSessions.onActiveChanged(() => agentChangesPanel.scheduleRefresh()),
+    sessionMonitor.onSeen(({ key, at }) => {
+      if (!watchActive()) { return; }
+      diffManager.markSeen(diffManager.pendingFilesWrittenBefore(key, at));
+    }),
+  );
+  const terminalPanel = new TerminalPanelProvider(context, diffManager, terminalSessions, claudeUi, sessionMonitor);
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
       TerminalPanelProvider.viewType,
@@ -344,7 +394,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       return;
     }
 
-    const terminal = new TerminalPanelProvider(context, diffManager, terminalSessions, claudeUi);
+    const terminal = new TerminalPanelProvider(context, diffManager, terminalSessions, claudeUi, sessionMonitor);
     const panel = terminal.openWebviewPanel();
     agentModeTerminal = terminal;
     agentModePanel = panel;

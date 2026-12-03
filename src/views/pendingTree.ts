@@ -52,7 +52,39 @@ export const PENDING_TREE_CSS = `
   .pending-tree .removed { color: var(--vscode-gitDecoration-deletedResourceForeground, #f14c4c); }
   .pending-tree .hunks { color: var(--vscode-descriptionForeground); }
   .pending-tree .empty { padding: 10px; color: var(--vscode-descriptionForeground); }
+  .pending-tree .session-group { position: relative; }
+  .pending-tree .session-group > .folder { font-weight: 600; padding-right: 84px; }
+  .pending-tree .session-count { margin-left: 6px; font-weight: 400; color: var(--vscode-descriptionForeground); }
+  .pending-tree .session-seen { position: absolute; top: 2px; right: 8px; height: 20px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--vscode-panel-border, rgba(128,128,128,.35)); background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; opacity: .8; }
+  .pending-tree .session-seen:hover { background: var(--vscode-toolbar-hoverBackground); opacity: 1; }
 `;
+
+/** Pending files of one session (Agent mode kiểu Watch). */
+export interface PendingSessionGroup {
+  key: string;
+  label: string;
+  files: DiffPreviewMetadata[];
+}
+
+/**
+ * Agent mode kiểu Watch: the pending tree split by the session that wrote each file (a file
+ * several sessions wrote is listed under each). Group headers toggle like folders and carry a
+ * `[data-seen-session]` button that marks the whole group as seen.
+ */
+export function renderPendingTreeGrouped(
+  groups: PendingSessionGroup[],
+  activeFilePath: string | undefined,
+  iconBase: string,
+): string {
+  const unique = new Set(groups.flatMap((g) => g.files.map((f) => f.filePath)));
+  if (unique.size === 0) { return '<div class="empty">No pending changes</div>'; }
+  const body = groups.filter((g) => g.files.length > 0).map((g) => {
+    const rows = renderChildren(createTree(g.files).children, 1, activeFilePath, iconBase);
+    const count = g.files.length;
+    return `<div class="folder-block session-group" data-group="${escapeHtml(g.key)}"><button class="row folder" data-folder-toggle="true" style="padding-left:8px"><span class="chevron" aria-hidden="true"></span><span>${escapeHtml(g.label)}</span><span class="session-count">${count} ${count === 1 ? 'file' : 'files'}</span></button><button class="session-seen" type="button" data-seen-session="${escapeHtml(g.key)}" title="Count this session's changes as seen">Mark seen</button><div class="folder-children" style="--tree-depth:0">${rows}</div></div>`;
+  }).join('');
+  return `<div class="pending-summary">${unique.size.toLocaleString('en-US')} pending ${unique.size === 1 ? 'file' : 'files'}</div>${body}`;
+}
 
 /**
  * Pending files as a folder tree with diff stats. Folders toggle through

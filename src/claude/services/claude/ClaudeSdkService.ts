@@ -134,7 +134,7 @@ export interface IClaudeSdkService {
      * Called before Claude writes a file (PreToolUse), so the diff view has the
      * file's content from before the edit.
      */
-    setBeforeFileWrite(callback: ((filePath: string) => Promise<void> | void) | undefined): void;
+    setBeforeFileWrite(callback: BeforeFileWrite | undefined): void;
 
     /**
      * Called after Claude wrote a file (PostToolUse), so the diff view refreshes
@@ -145,6 +145,12 @@ export interface IClaudeSdkService {
     /** The CLI the SDK runs, to start it directly for a subcommand */
     getCliInvocation(): Promise<CliInvocation>;
 }
+
+/**
+ * Called before Claude writes a file. `sessionId` is the conversation's (a subagent's write
+ * carries its parent's), so the write can be attributed to the Claude UI tab.
+ */
+export type BeforeFileWrite = (filePath: string, ctx: { sessionId?: string; agentId?: string }) => Promise<void> | void;
 
 /** file_path (Edit/Write/MultiEdit) or notebook_path (NotebookEdit) of a hook's tool input. */
 function toolFilePath(input: unknown): string | undefined {
@@ -186,7 +192,7 @@ const SDK_PROBE_CAPABILITIES: Record<string, (query: Query) => Promise<any>> = {
 export class ClaudeSdkService implements IClaudeSdkService {
     readonly _serviceBrand: undefined;
 
-    private beforeFileWrite?: (filePath: string) => Promise<void> | void;
+    private beforeFileWrite?: BeforeFileWrite;
     private afterFileWrite?: (filePath: string) => void;
 
     constructor(
@@ -630,7 +636,7 @@ export class ClaudeSdkService implements IClaudeSdkService {
       return { ...env, ...customVars };
     }
 
-    setBeforeFileWrite(callback: ((filePath: string) => Promise<void> | void) | undefined): void {
+    setBeforeFileWrite(callback: BeforeFileWrite | undefined): void {
         this.beforeFileWrite = callback;
     }
 
@@ -685,8 +691,13 @@ export class ClaudeSdkService implements IClaudeSdkService {
         if (!filePath) {
             return;
         }
+        const hookInput = input as { session_id?: unknown; agent_id?: unknown };
+        const ctx = {
+            sessionId: typeof hookInput.session_id === 'string' ? hookInput.session_id : undefined,
+            agentId: typeof hookInput.agent_id === 'string' ? hookInput.agent_id : undefined,
+        };
         try {
-            await this.beforeFileWrite(filePath);
+            await this.beforeFileWrite(filePath, ctx);
         } catch {
             // A missing baseline only degrades the diff, never the edit itself.
         }

@@ -36,6 +36,8 @@ export interface FocusSettings {
   preventAltMenuFocus: boolean;
   /** Agent mode: select the clicked pending file in Explorer (may switch the side bar to Explorer). */
   revealInExplorer: boolean;
+  /** See `src/util/agentModeStyle.ts`. */
+  agentModeStyle: 'review' | 'watch';
 }
 
 /** Giới hạn kích thước file được theo dõi. Xem `src/watcher/fileSizeLimit.ts`. */
@@ -116,6 +118,7 @@ export const DEFAULT_SOUND_NOTIFICATION_SETTINGS: SoundNotificationSettings = {
 export const DEFAULT_FOCUS_SETTINGS: FocusSettings = {
   preventAltMenuFocus: true,
   revealInExplorer: false,
+  agentModeStyle: 'review',
 };
 
 export const DEFAULT_FILE_LIMIT_SETTINGS: FileLimitSettings = {
@@ -149,6 +152,19 @@ export type LayoutNode =
 
 export type IncomingMessage =
   | { type: 'ready' }
+  // Sessions menu (res/webview/sessionsMenu.js)
+  | { type: 'activateSessionTab'; id: string }
+  | { type: 'focusTab'; id: string }
+  | { type: 'openFile'; path: string }
+  | { type: 'openSessionFiles'; key: string }
+  | { type: 'markSessionSeen'; key: string }
+  // File tabs (Agent mode kiểu Watch, res/webview/fileTab.js)
+  | { type: 'fileTabOpen'; path: string }
+  | { type: 'fileTabClose'; path: string }
+  | { type: 'fileTabSeen'; path: string }
+  | { type: 'fileTabRevert'; path: string }
+  | { type: 'fileTabEdit'; path: string; content: string }
+  | { type: 'fileTabCompare'; path: string; content: string }
   | { type: 'toggleAgentMode' }
   | { type: 'pendingOverlay'; open: boolean }
   | { type: 'openPendingFile'; path: string }

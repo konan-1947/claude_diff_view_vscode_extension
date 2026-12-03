@@ -68,6 +68,13 @@ export interface IWebViewService {
 	readonly onTabSession: vscode.Event<{ tabId: string; sessionId: string }>;
 
 	/**
+	 * Every protocol message of a tab, both ways (`in`: from the tab, `out`: to it), for the
+	 * Sessions menu (src/sessions/claudeUiSource.ts). Listeners must stay cheap: this fires per
+	 * stream event.
+	 */
+	readonly onTabActivity: vscode.Event<{ tabId: string; dir: 'in' | 'out'; message: any }>;
+
+	/**
 	 * Where tab ownership is looked up: the terminal tab store, which keeps each
 	 * tab's session while its iframe is gone (a hidden view, Agent mode toggle).
 	 */
@@ -91,6 +98,8 @@ export class WebViewService implements IWebViewService {
 	readonly onTabRequest = this.tabRequests.event;
 	private readonly tabSessions = new vscode.EventEmitter<{ tabId: string; sessionId: string }>();
 	readonly onTabSession = this.tabSessions.event;
+	private readonly tabActivity = new vscode.EventEmitter<{ tabId: string; dir: 'in' | 'out'; message: any }>();
+	readonly onTabActivity = this.tabActivity.event;
 	private readonly lastSession = new Map<string, string>();
 	private readonly liveSettings = new Map<string, SessionSettings>();
 	private ownerLookup?: (sessionId: string, exceptTabId?: string) => { tabId: string; title: string } | undefined;
@@ -119,6 +128,9 @@ export class WebViewService implements IWebViewService {
 			if (typeof sessionId === 'string' && sessionId) {
 				this.noteTabSession(tabId, sessionId);
 			}
+		}
+		if (tabId) {
+			this.tabActivity.fire({ tabId, dir: 'out', message });
 		}
 		if (message?.type === 'close_channel' && typeof message.channelId === 'string') {
 			this.channelOwner.delete(message.channelId);
@@ -155,6 +167,7 @@ export class WebViewService implements IWebViewService {
 		} else if (message.type === 'close_channel' && typeof message.channelId === 'string') {
 			this.channelOwner.delete(message.channelId);
 		}
+		this.tabActivity.fire({ tabId, dir: 'in', message });
 		this.messageHandler?.({ ...message, webviewId: tabId });
 	}
 

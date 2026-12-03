@@ -7,7 +7,7 @@ import * as vscode from 'vscode';
 import { Terminal as HeadlessTerminal } from '@xterm/headless';
 import { SerializeAddon } from '@xterm/addon-serialize';
 import { PtySession } from './ptySession';
-import { TspEngine, TspMessage } from '../omp2/tspEngine';
+import { TspEngine, OmpActivity, TspMessage } from '../omp2/tspEngine';
 import { LayoutNode, SessionKind, SessionSnapshot } from './terminalTypes';
 
 const SCROLLBACK_LINES = 3000;
@@ -89,8 +89,17 @@ export class TerminalSessionStore implements vscode.Disposable {
   private readonly sessions = new Map<string, SessionRecord>();
   private nextSessionNum = 0;
   /** OMP tabs: called with each file an edit/write tool call is about to change (DiffManager before-image). */
-  ompBeforeWrite: ((absPath: string, alreadyWritten: boolean) => void) | undefined;
-  activeId: string | undefined;
+  ompBeforeWrite: ((absPath: string, alreadyWritten: boolean, tabId: string) => void) | undefined;
+  /** Active tab of the focused pane group (set by the terminal webviews). */
+  get activeId(): string | undefined { return this._activeId; }
+  set activeId(id: string | undefined) {
+    if (id === this._activeId) return;
+    this._activeId = id;
+    this._onActiveChanged.fire(id);
+  }
+  private _activeId: string | undefined;
+  private readonly _onActiveChanged = new vscode.EventEmitter<string | undefined>();
+  readonly onActiveChanged = this._onActiveChanged.event;
   /** Split layout of the tab groups, as last reported by a terminal webview. */
   get layout(): LayoutNode | undefined { return this._layout; }
   set layout(next: LayoutNode | undefined) {
@@ -127,6 +136,11 @@ export class TerminalSessionStore implements vscode.Disposable {
   /** A tab should come to the front (a Claude UI tab asked for another one) */
   private readonly _onActivate = new vscode.EventEmitter<string>();
   readonly onActivate = this._onActivate.event;
+  /** OMP tab activity (tool running, question shown, user message, turn end) and OSC 7501 state. */
+  private readonly _onOmpActivity = new vscode.EventEmitter<{ id: string; activity: OmpActivity }>();
+  readonly onOmpActivity = this._onOmpActivity.event;
+  private readonly _onOmpState = new vscode.EventEmitter<{ id: string; state: string }>();
+  readonly onOmpState = this._onOmpState.event;
 
   get size(): number {
     return this.sessions.size;
@@ -212,7 +226,7 @@ export class TerminalSessionStore implements vscode.Disposable {
     const kind = 'ompv';
     const baseTitle = OMP_TITLE;
     this.cleanOmpImages();
-    const engine = new TspEngine(sessionCwd(), cols, rows, (absPath, written) => this.ompBeforeWrite?.(absPath, written), start.resume);
+    const engine = new TspEngine(sessionCwd(), cols, rows, (absPath, written) => this.ompBeforeWrite?.(absPath, written, id), start.resume);
     const rec: Omp2Record = {
       id,
       kind,
@@ -241,6 +255,8 @@ export class TerminalSessionStore implements vscode.Disposable {
         this._onExit.fire({ id, code });
       }),
       engine.onError((message) => this._onError.fire({ id, message })),
+      engine.onActivity((activity) => this._onOmpActivity.fire({ id, activity })),
+      engine.onState((state) => this._onOmpState.fire({ id, state })),
     );
     this.sessions.set(id, rec);
     this.activeId = id;
@@ -422,6 +438,18 @@ export class TerminalSessionStore implements vscode.Disposable {
     rec.title = next;
     this._onTitle.fire({ id, title: next });
     this.schedulePersist();
+  }
+
+  /** Every tab, in creation order, for the Sessions menu (src/sessions/). */
+  tabs(): { id: string; kind: SessionKind; title: string; exited: boolean; pid?: number; claudeSessionId?: string }[] {
+    return [...this.sessions.values()].map((rec) => ({
+      id: rec.id,
+      kind: rec.kind,
+      title: rec.title,
+      exited: rec.exited,
+      pid: rec.kind === 'terminal' ? rec.pty.pid : undefined,
+      claudeSessionId: rec.kind === 'claude' ? rec.sessionId : undefined,
+    }));
   }
 
   /** Another Claude UI tab (not `exceptId`) on this conversation, with its title */

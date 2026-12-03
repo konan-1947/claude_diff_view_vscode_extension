@@ -81,6 +81,11 @@ export class TspEngine implements vscode.Disposable {
   readonly onState = this._onState.event;
   private readonly _onExit = new vscode.EventEmitter<number>();
   readonly onExit = this._onExit.event;
+  /** What the tab is doing, for the Sessions menu (src/sessions/). */
+  private readonly _onActivity = new vscode.EventEmitter<OmpActivity>();
+  readonly onActivity = this._onActivity.event;
+  /** Question / approval nodes on screen (they block omp until answered). */
+  private asks = new Set<string>();
   private readonly _onError = new vscode.EventEmitter<string>();
   readonly onError = this._onError.event;
 
@@ -390,6 +395,7 @@ export class TspEngine implements vscode.Disposable {
         this.watchWrites(node);
         // a sent message or a finished turn: the session file has new lines
         if (node.p?.role === 'omp.user' || node.p?.role === 'omp.turn.usage') this.scheduleSessionCheck();
+        this.reportActivity(node);
         return;
       }
       case 'set': {
@@ -399,11 +405,15 @@ export class TspEngine implements vscode.Disposable {
           if (value === null) delete n.p[key];
           else n.p[key] = value;
         }
-        if (n.k === 'tool') this.checkWrite(id);
+        if (n.k === 'tool') {
+          this.checkWrite(id);
+          this.reportTool(n.p);
+        }
         return;
       }
       case 'del':
         this.remove(id);
+        if (this.asks.delete(id) && this.asks.size === 0) this._onActivity.fire({ kind: 'ask', text: undefined });
         return;
       case 'text': {
         const n = this.nodes.get(id);
@@ -484,6 +494,42 @@ export class TspEngine implements vscode.Disposable {
     }
   }
 
+  private reportActivity(node: RawNode): void {
+    const role = String(node.p?.role ?? '');
+    if (role === 'omp.user') {
+      this._onActivity.fire({ kind: 'user' });
+    } else if (role === 'omp.turn.usage') {
+      this._onActivity.fire({ kind: 'turnEnd', text: this.lastAssistantText() });
+    } else if (ASK_ROLES.test(role)) {
+      this.asks.add(node.id);
+      this._onActivity.fire({ kind: 'ask', text: firstLine(subtreeText(node)) || 'Waiting for your answer' });
+    } else if (node.k === 'tool') {
+      this.reportTool(node.p ?? {});
+    }
+  }
+
+  private reportTool(p: Record<string, unknown>): void {
+    if (p.status !== 'running') return;
+    const name = String(p.name ?? p.role ?? 'tool').replace(/^omp\.tool\./, '');
+    const target = typeof p.target === 'string' && p.target !== '…' ? p.target : '';
+    this._onActivity.fire({ kind: 'tool', text: target ? `${name}(${target})` : name });
+  }
+
+  /** First line of the newest assistant message, for "what it said" when a turn ends. */
+  private lastAssistantText(): string {
+    let found: string | undefined;
+    for (const [id, n] of this.nodes) {
+      if (n.p.role === 'omp.assistant') found = id;
+    }
+    if (!found) return '';
+    const collect = (id: string): string => {
+      const n = this.nodes.get(id);
+      if (!n) return '';
+      return [typeof n.p.text === 'string' ? n.p.text : '', ...n.c.map(collect)].join(' ');
+    };
+    return firstLine(collect(found));
+  }
+
   private addTree(node: RawNode, parent: string): void {
     this.nodes.set(node.id, { k: node.k, p: { ...(node.p ?? {}) }, c: (node.c ?? []).map((c) => c.id), parent });
     for (const child of node.c ?? []) this.addTree(child, node.id);
@@ -512,6 +558,25 @@ export class TspEngine implements vscode.Disposable {
     try { this.pty?.dispose(); } catch { /* ignore */ }
     this.pty = undefined;
   }
+}
+
+/** What an OMP tab is doing (TspEngine.onActivity). */
+export type OmpActivity =
+  | { kind: 'user' }
+  | { kind: 'turnEnd'; text: string }
+  | { kind: 'tool'; text: string }
+  | { kind: 'ask'; text: string | undefined };
+
+/** Questions and approvals that wait for the user (roles/RPrompt.vue). */
+const ASK_ROLES = /^omp\.(ask\.card|editor\.ask)/;
+
+function subtreeText(node: RawNode): string {
+  return [typeof node.p?.text === 'string' ? node.p.text : '', ...(node.c ?? []).map(subtreeText)].join(' ');
+}
+
+function firstLine(text: string): string {
+  const line = text.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';
+  return line.replace(/\s+/g, ' ').slice(0, 200);
 }
 
 /** omp tools that write files (`edit` covers multi-file hashline patches). */

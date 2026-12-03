@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { ICON_CLAWD_SVG, ICON_OMP_SVG } from './brandIcons';
+import { SESSION_LIST_CLIENT, SESSION_LIST_CSS } from '../sessions/sessionRowsHtml';
 import { findInstallableForPrimary } from './fontInstaller';
 import { PENDING_TREE_CSS } from '../views/pendingTree';
 import { CLAUDE_UI_LIMITS, DEFAULT_CLAUDE_UI_APPEARANCE, DEFAULT_BURST_DETECTION_SETTINGS, DEFAULT_EXCLUSION_SETTINGS, DEFAULT_FILE_LIMIT_SETTINGS, DEFAULT_FOCUS_SETTINGS, DEFAULT_SETTINGS, DEFAULT_SOUND_NOTIFICATION_SETTINGS } from './terminalTypes';
@@ -77,11 +79,11 @@ const INFO_ICON_SVG = `<svg viewBox="0 0 24 24" width="14" height="14" fill="non
 const TAB_ICON_ATTRS = 'viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
 const TAB_ICON_LIST = `<svg ${TAB_ICON_ATTRS}><path d="M4 6.5h16M4 12h16M4 17.5h9"/></svg>`;
 const TAB_ICON_INFO = `<svg ${TAB_ICON_ATTRS}><circle cx="12" cy="12" r="8.75"/><path d="M12 11v5.5"/><path d="M12 7.5h.01"/></svg>`;
+const TAB_ICON_SESSIONS = `<svg ${TAB_ICON_ATTRS}><circle cx="5.5" cy="6.5" r="1.6"/><circle cx="5.5" cy="12" r="1.6"/><circle cx="5.5" cy="17.5" r="1.6"/><path d="M10 6.5h10M10 12h10M10 17.5h6"/></svg>`;
+const TAB_ICON_FILE = `<svg ${TAB_ICON_ATTRS}><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/></svg>`;
 const TAB_ICON_SETTINGS = `<svg ${TAB_ICON_ATTRS}><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2.5"/><circle cx="15" cy="16" r="2.5"/></svg>`;
 const TAB_ICON_TABS = `<svg ${TAB_ICON_ATTRS}><rect x="3" y="7.5" width="14" height="12.5" rx="3"/><path d="M7.5 4h10.5a3 3 0 0 1 3 3v9"/></svg>`;
 // Brand marks for chat tabs (copied from the uic app's ClawdIcon.vue / OmpMark.vue), square viewBox so they sit centered in 16px
-const ICON_CLAWD_SVG = '<svg width="16" height="16" viewBox="0 -4.5 47 47" aria-hidden="true"><path fill="#d97757" d="M5.08191 10.0769V0.938461H9.37422V10.0769H5.08191ZM9.23305 10.0769V0.938461H13.5254V10.0769H9.23305ZM13.3842 10.0769V0.938461H17.6765V10.0769H13.3842ZM17.5353 10.0769V0.938461H21.8276V10.0769H17.5353ZM21.6865 10.0769V0.938461H25.9788V10.0769H21.6865ZM25.8376 10.0769V0.938461H30.1299V10.0769H25.8376ZM29.9888 10.0769V0.938461H34.2811V10.0769H29.9888ZM34.1399 10.0769V0.938461H38.4322V10.0769H34.1399ZM38.291 10.0769V0.938461H42.5834V10.0769H38.291ZM0.930769 19.0769V9.93846H5.22308V19.0769H0.930769ZM5.08191 19.0769V9.93846H9.37422V19.0769H5.08191ZM9.23305 19.0769V14.5077H13.5254V19.0769H9.23305ZM13.3842 19.0769V9.93846H17.6765V19.0769H13.3842ZM17.5353 19.0769V9.93846H21.8276V19.0769H17.5353ZM21.6865 19.0769V9.93846H25.9788V19.0769H21.6865ZM25.8376 19.0769V9.93846H30.1299V19.0769H25.8376ZM29.9888 19.0769V9.93846H34.2811V19.0769H29.9888ZM34.1399 19.0769V14.5077H38.4322V19.0769H34.1399ZM38.291 19.0769V9.93846H42.5834V19.0769H38.291ZM42.4422 19.0769V9.93846H46.7345V19.0769H42.4422ZM5.08191 28.0769V18.9385H9.37422V28.0769H5.08191ZM9.23305 28.0769V18.9385H13.5254V28.0769H9.23305ZM13.3842 28.0769V18.9385H17.6765V28.0769H13.3842ZM17.5353 28.0769V18.9385H21.8276V28.0769H17.5353ZM21.6865 28.0769V18.9385H25.9788V28.0769H21.6865ZM25.8376 28.0769V18.9385H30.1299V28.0769H25.8376ZM29.9888 28.0769V18.9385H34.2811V28.0769H29.9888ZM34.1399 28.0769V18.9385H38.4322V28.0769H34.1399ZM38.291 28.0769V18.9385H42.5834V28.0769H38.291ZM5.08191 37.0769V27.9385H9.37422V37.0769H5.08191ZM13.3842 37.0769V27.9385H17.6765V37.0769H13.3842ZM29.9888 37.0769V27.9385H34.2811V37.0769H29.9888ZM38.291 37.0769V27.9385H42.5834V37.0769H38.291Z"/></svg>';
-const ICON_OMP_SVG = '<svg width="16" height="16" viewBox="0 -4 108 108" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="0" width="9" height="20" fill="#f84fcc"/><rect x="9" y="0" width="9" height="20" fill="#ef51d0"/><rect x="18" y="0" width="9" height="20" fill="#e652d3"/><rect x="27" y="0" width="9" height="20" fill="#dc54d7"/><rect x="36" y="0" width="9" height="20" fill="#d356db"/><rect x="45" y="0" width="9" height="20" fill="#ca58de"/><rect x="54" y="0" width="9" height="20" fill="#c159e2"/><rect x="63" y="0" width="9" height="20" fill="#b85be5"/><rect x="72" y="0" width="9" height="20" fill="#af5de9"/><rect x="81" y="0" width="9" height="20" fill="#a55fed"/><rect x="90" y="0" width="9" height="20" fill="#9c60f0"/><rect x="99" y="0" width="9" height="20" fill="#9362f4"/><rect x="27" y="20" width="9" height="20" fill="#c359e1"/><rect x="36" y="20" width="9" height="20" fill="#ba5be5"/><rect x="63" y="20" width="9" height="20" fill="#9e60ef"/><rect x="72" y="20" width="9" height="20" fill="#9562f3"/><rect x="27" y="40" width="9" height="20" fill="#aa5eeb"/><rect x="36" y="40" width="9" height="20" fill="#a15fef"/><rect x="63" y="40" width="9" height="20" fill="#7f72f2"/><rect x="72" y="40" width="9" height="20" fill="#727ef0"/><rect x="27" y="60" width="9" height="20" fill="#aa5eeb" opacity="0.4"/><rect x="36" y="60" width="9" height="20" fill="#a15fef" opacity="0.4"/><rect x="63" y="60" width="9" height="20" fill="#5a91ee"/><rect x="72" y="60" width="9" height="20" fill="#4d9cec"/><rect x="63" y="80" width="9" height="20" fill="#35afea"/><rect x="72" y="80" width="9" height="20" fill="#28bae8"/></svg>';
 const TAB_ICON_BACK = `<svg class="btn-icon icon-back" ${TAB_ICON_ATTRS}><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M7 9l3 3-3 3"/><rect x="12.5" y="12.5" width="4" height="3.5" rx="1" fill="currentColor" stroke="none"/></svg>`;
 
 export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
@@ -97,6 +99,8 @@ export function buildTerminalHtml(args: BuildTerminalHtmlArgs): string {
   const addonFitJs = `${xtermBase}/addon-fit.js`;
   const monacoBase = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', 'monaco-editor', 'min', 'vs'));
   const aggregateDiffJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'aggregateDiff.js'));
+  const sessionsMenuJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'sessionsMenu.js'));
+  const fileTabJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'fileTab.js'));
   const claudeFrameJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'claudeFrame.js'));
   const paneLayoutJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'paneLayout.js'));
   const monacoColorizeJs = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'res', 'webview', 'monacoColorize.js'));
@@ -430,6 +434,30 @@ ${SCROLLBAR_CSS}
   }
   .tab-menu-close:hover { background: var(--chrome-hover, var(--vscode-toolbar-hoverBackground, rgba(128,128,128,0.18))); opacity: 1; }
 
+  /* Sessions menu (res/webview/sessionsMenu.js): three fixed lines per row, rows never reorder. */
+  .sessions-btn { position: relative; }
+  .sessions-badge {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    min-width: 13px;
+    height: 13px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    font-size: 9px;
+    line-height: 13px;
+    font-weight: 600;
+    text-align: center;
+    color: #1e1e1e;
+    background: #d29922;
+    pointer-events: none;
+  }
+  .sessions-badge.unseen { min-width: 7px; width: 7px; height: 7px; padding: 0; top: 3px; right: 3px; background: #3fb950; }
+  .sessions-badge[hidden] { display: none; }
+  .sessions-menu { width: 360px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 4px 0; }
+  .sessions-menu .ss-list { --ss-bg: var(--vscode-menu-background, var(--vscode-editorWidget-background)); }
+${SESSION_LIST_CSS}
   /* Launcher menu opened by the "+" button */
   .agent-menu {
     position: fixed;
@@ -595,6 +623,35 @@ ${SCROLLBAR_CSS}
     overflow: hidden;
   }
   .term-pane.active { display: block; }
+  /* File tab (Agent mode kiểu Watch, res/webview/fileTab.js). */
+  .term-pane.file-pane { background: var(--vscode-editor-background) !important; }
+  .ft-root { position: absolute; inset: 0; display: flex; flex-direction: column; font-family: var(--vscode-font-family); font-size: 13px; color: var(--vscode-foreground); }
+  .ft-head { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); background: var(--vscode-sideBar-background); }
+  .ft-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .ft-sessions { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: .65; }
+  .ft-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
+  .ft-actions button, .ft-menu-item { height: 22px; padding: 0 8px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: .8; }
+  .ft-actions button:hover, .ft-menu-item:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.18)); opacity: 1; }
+  .ft-actions button[hidden] { display: none; }
+  .ft-mode.active { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)); opacity: 1; }
+  .ft-seen { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)) !important; }
+  .ft-menu { position: absolute; right: 8px; top: 30px; z-index: 5; display: flex; flex-direction: column; padding: 4px; border-radius: 8px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, rgba(128,128,128,.35))); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+  .ft-menu[hidden] { display: none; }
+  .ft-menu-item { text-align: left; }
+  .ft-menu-item:disabled { opacity: .4; cursor: default; }
+  .ft-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 12px; font-size: 12px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); }
+  .ft-bar[hidden] { display: none; }
+  .ft-lock { color: var(--vscode-descriptionForeground); background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent); }
+  .ft-conflict { color: var(--vscode-editorWarning-foreground, #cca700); background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 10%, transparent); }
+  .ft-bar-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ft-bar-btn { height: 22px; padding: 0 8px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: var(--vscode-foreground); font: inherit; cursor: pointer; }
+  .ft-bar-btn:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.18)); }
+  .ft-bar-btn.primary { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)); }
+  .ft-body { position: relative; flex: 1 1 auto; min-height: 0; }
+  .ft-render { position: absolute; inset: 0; overflow: auto; padding: 12px 20px 24px; user-select: text; }
+  .ft-editor { position: absolute; inset: 0; }
+  .ft-render[hidden], .ft-editor[hidden], .ft-message[hidden] { display: none; }
+  .ft-message { padding: 16px; color: var(--vscode-descriptionForeground); }
   /* Claude UI tab: an iframe running the uic chat app (res/webview/claudeFrame.js). */
   .term-pane.claude { background: var(--vscode-sideBar-background); }
   .claude-frame-host { position: absolute; inset: 0; }
@@ -1464,6 +1521,7 @@ ${SCROLLBAR_CSS}
 <body class="page-terminal">
   <div id="agent-menu" class="agent-menu" role="menu" hidden></div>
   <div id="tabs-menu" class="agent-menu tabs-menu" role="menu" hidden></div>
+  <div id="sessions-menu" class="agent-menu sessions-menu" role="menu" hidden></div>
   <div id="content">
     <div id="layout-root">
       <div id="header-actions">
@@ -1471,6 +1529,10 @@ ${SCROLLBAR_CSS}
           ${viewDiffIcon}
           ${TAB_ICON_BACK}
           <span class="btn-label">View diff</span>
+        </button>
+        <button id="btn-sessions" class="header-btn sessions-btn" type="button" title="Sessions" aria-label="Sessions" aria-haspopup="menu" aria-expanded="false">
+          ${TAB_ICON_SESSIONS}
+          <span class="sessions-badge" hidden></span>
         </button>
         <button id="btn-toggle-page" class="header-btn" title="Switch view" aria-label="Switch view">
           ${TAB_ICON_LIST}
@@ -1673,6 +1735,14 @@ ${CLAUDE_CODE_FONT_OPTIONS.map((f) => `            <option value="${escapeAttr(f
           <input id="f-reveal-in-explorer" type="checkbox">
         </div>
         <div class="setting-help">Agent mode: clicking a pending file also selects it in Explorer. If this panel shares a side bar with Explorer, the side bar switches to Explorer.</div>
+        <div class="field">
+          <label for="f-agent-mode-style">Agent mode style</label>
+          <select id="f-agent-mode-style">
+            <option value="review">Review (accept each change)</option>
+            <option value="watch">Watch (view only)</option>
+          </select>
+        </div>
+        <div class="setting-help">Review: diffs open as the AI edits and each change is accepted or reverted. Watch: diffs never open by themselves; each change is tied to its session and counts as seen once you send that session a new message, commit the file or mark it seen. Files open as tabs here.</div>
         </section>
 
         <section class="settings-card">
@@ -1918,6 +1988,9 @@ ${CLAUDE_CODE_FONT_OPTIONS.map((f) => `            <option value="${escapeAttr(f
     window.__AI_CLI_PREVIEW_LIBS__ = ${JSON.stringify(previewLibs)};
   </script>
   <script nonce="${nonce}" src="${aggregateDiffJs}"></script>
+  <script nonce="${nonce}">${SESSION_LIST_CLIENT}</script>
+  <script nonce="${nonce}" src="${sessionsMenuJs}"></script>
+  <script nonce="${nonce}" src="${fileTabJs}"></script>
 ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>`).join('\n')}
   <script nonce="${nonce}">
     window.__AI_CLI_CLAUDE_UI__ = ${JSON.stringify({ ...claudeUi, nonce })};
@@ -1957,6 +2030,10 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       const diffPreviewOverlay = document.getElementById('diff-preview-overlay');
       const filePreviewOverlay = document.getElementById('file-preview-overlay');
       let agentModeActive = false;
+      // Sessions menu (res/webview/sessionsMenu.js), created once the header buttons exist.
+      let sessionsMenu = null;
+      // 'review' | 'watch' — only meaningful while agentModeActive.
+      let agentStyle = 'review';
 
       function setButtonLabel(button, text) {
         const label = button.querySelector('.btn-label');
@@ -1964,8 +2041,16 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         else button.textContent = text;
       }
 
-      function setAgentModeState(active) {
+      function setAgentModeState(active, style) {
         agentModeActive = !!active;
+        agentStyle = style === 'watch' ? 'watch' : 'review';
+        const watchStyle = agentModeActive && agentStyle === 'watch';
+        // Watch has no global accept: changes are marked seen per session (group headers, Sessions).
+        const acceptAll = document.getElementById('btn-pending-accept-all');
+        if (acceptAll) acceptAll.hidden = watchStyle;
+        // File tabs only exist in Agent mode kiểu Watch.
+        if (!(agentModeActive && agentStyle === 'watch')) closeAllFileTabs();
+        document.body.classList.toggle('agent-style-watch', agentModeActive && agentStyle === 'watch');
         document.body.classList.toggle('agent-mode-active', agentModeActive);
         setButtonLabel(btnAgentMode, agentModeActive ? 'Exit Agent mode' : 'Agent mode');
         const label = agentModeActive ? 'Exit Agent mode' : 'Enter Agent mode';
@@ -2037,7 +2122,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         const next = id ? sessions.get(id) : null;
         if (!next) { reportPanelTitle(); return; }
         next.tab.classList.remove('done');
-        vscode.postMessage({ type: 'activeSession', id });
+        if (!isFileTab(id)) vscode.postMessage({ type: 'activeSession', id });
         try { next.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
         reportPanelTitle();
         if (o && o.focus) focusActive();
@@ -2054,7 +2139,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         onPanesLayout,
         onAddButton: (gid, btn) => toggleAgentMenu(btn),
         onTabsButton: (gid, btn) => toggleTabsMenu(gid, btn),
-        onCloseTab: (id) => vscode.postMessage({ type: 'closeSession', id }),
+        onCloseTab: (id) => requestClose(id),
         // Nothing to keep before the first session exists (an empty layout would
         // overwrite the one the host is about to restore).
         onLayoutChange: (data) => { if (sessions.size > 0) vscode.postMessage({ type: 'layout', layout: data }); },
@@ -2215,6 +2300,14 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       const ICON_CLAWD = ${JSON.stringify(ICON_CLAWD_SVG)};
       const ICON_OMP = ${JSON.stringify(ICON_OMP_SVG)};
 
+      const ICON_FILE = ${JSON.stringify(TAB_ICON_FILE)};
+
+      // Closing a tab: host sessions close through the extension; file tabs are only in this webview.
+      function requestClose(id) {
+        if (isFileTab(id)) { closeFileTab(id); return; }
+        vscode.postMessage({ type: 'closeSession', id });
+      }
+
       // iconHtml: the mark before the title (chat brand, Claude CLI or terminal)
       function buildTabDom(id, title, iconHtml) {
         const tab = document.createElement('div');
@@ -2241,7 +2334,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         });
         closeEl.addEventListener('click', (e) => {
           e.stopPropagation();
-          vscode.postMessage({ type: 'closeSession', id });
+          requestClose(id);
         });
         return tab;
       }
@@ -2267,6 +2360,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       }
       function sessionIconHtml(sess) {
         if (!sess) return ICON_TERMINAL;
+        if (sess.kind === 'file') return ICON_FILE;
         if (sess.kind === 'claude') return ICON_CLAWD;
         if (sess.kind === 'ompv') return ICON_OMP;
         return terminalRunsClaude(sess) ? ICON_CLAWD : ICON_TERMINAL;
@@ -2301,6 +2395,12 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
 
       let focusOnSessionCreated = false;
 
+      // Claude UI / OMP iframe focus, reported like xterm's: the host restores
+      // it after alt-tab only for a view it knows was focused.
+      function reportFrameFocus(focused) {
+        vscode.postMessage({ type: 'terminalFocusState', focused });
+      }
+
       function onSessionCreated(id, title, restoring, kind, resume, fork, prompt) {
         if (kind === 'ompv') {
           // OMP tab: omp's TSP document drawn by the Claude UI app's 'omp' page, in its iframe.
@@ -2314,6 +2414,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
             page: 'omp',
             title: 'OMP (experimental)',
             onMessage: (message) => onOmpvMessage(id, message),
+            onFocusChange: reportFrameFocus,
           });
           host.appendChild(frame.el);
           const label = title || 'OMP';
@@ -2343,6 +2444,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
             fork,
             prompt,
             onMessage: (message) => vscode.postMessage({ type: 'claudeUi', id, message }),
+            onFocusChange: reportFrameFocus,
           });
           host.appendChild(claude.el);
           const label = title || 'Claude Code';
@@ -2418,9 +2520,43 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         }
       }
 
+      // ---- File tabs (Agent mode kiểu Watch, res/webview/fileTab.js) ----
+      const FILE_TAB_PREFIX = 'file:';
+      function isFileTab(id) { return typeof id === 'string' && id.startsWith(FILE_TAB_PREFIX); }
+      function fileTabTitle(path) { return String(path).split(/[\\\\/]/).pop() || path; }
+      function openFileTab(path) {
+        const id = FILE_TAB_PREFIX + path;
+        if (sessions.has(id)) { activateTab(id); return; }
+        const host = document.createElement('div');
+        host.className = 'term-pane file-pane';
+        host.dataset.id = id;
+        termHost.appendChild(host);
+        const tab = buildTabDom(id, fileTabTitle(path), ICON_FILE);
+        tab.title = path;
+        const view = window.aiCliFileTabs.mount(host, path, (m) => vscode.postMessage(m));
+        sessions.set(id, { id, kind: 'file', path, host, tab, view, shownTitle: fileTabTitle(path) });
+        layout.addTab(id);
+        activateTab(id);
+        vscode.postMessage({ type: 'fileTabOpen', path });
+      }
+      function closeFileTab(id) {
+        const sess = sessions.get(id);
+        if (!sess || sess.kind !== 'file') return;
+        try { sess.view.dispose(); } catch (_) {}
+        sess.host.remove();
+        sess.tab.remove();
+        sessions.delete(id);
+        layout.removeTab(id);
+        vscode.postMessage({ type: 'fileTabClose', path: sess.path });
+      }
+      function closeAllFileTabs() {
+        Array.from(sessions.keys()).filter(isFileTab).forEach(closeFileTab);
+      }
+
       function onSessionClosed(id) {
         const sess = sessions.get(id);
         if (!sess) return;
+        if (sess.kind === 'file') { closeFileTab(id); return; }
         try { sess.dataDisp && sess.dataDisp.dispose(); } catch (_) {}
         try { sess.titleDisp && sess.titleDisp.dispose(); } catch (_) {}
         clearTimeout(sess.titleTimer);
@@ -2682,6 +2818,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           if (same) return;
         }
         closeTabsMenu(false);
+        if (sessionsMenu) sessionsMenu.close(false);
         btnAddTab = btn;
         renderAgentMenu();
         agentMenu.hidden = false;
@@ -2786,7 +2923,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           close.textContent = '\u00D7';
           close.addEventListener('click', (e) => {
             e.stopPropagation();
-            vscode.postMessage({ type: 'closeSession', id });
+            requestClose(id);
           });
           item.appendChild(icon);
           item.appendChild(label);
@@ -2815,6 +2952,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           if (same) return;
         }
         closeAgentMenu(false);
+        if (sessionsMenu) sessionsMenu.close(false);
         btnTabs = btn;
         tabsMenuGroup = gid;
         tabsMenu.hidden = false;
@@ -3004,7 +3142,14 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         } else if (msg.type === 'showIntroduce') {
           openIntro();
         } else if (msg.type === 'agentModeState') {
-          setAgentModeState(msg.active);
+          setAgentModeState(msg.active, msg.style);
+        } else if (msg.type === 'openFileTab') {
+          openFileTab(msg.path);
+        } else if (msg.type === 'fileTabData') {
+          const s = sessions.get(FILE_TAB_PREFIX + msg.path);
+          if (s && s.view) s.view.setData(msg);
+        } else if (msg.type === 'sessions') {
+          sessionsMenu.update(msg.rows, msg.html);
         } else if (msg.type === 'toggleDiffPreview') {
           btnViewDiff.click();
         } else if (msg.type === 'openIntroduce') {
@@ -3115,6 +3260,26 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       // Shown over the terminal instead of switching views: hiding the terminal
       // view would dispose this webview and drop its xterm tabs.
       const btnTogglePage = document.getElementById('btn-toggle-page');
+      const btnSessions = document.getElementById('btn-sessions');
+      const sessionsBadge = btnSessions.querySelector('.sessions-badge');
+      sessionsMenu = window.aiCliSessionsMenu.create({
+        vscode,
+        menuEl: document.getElementById('sessions-menu'),
+        activateTab: (id) => { if (sessions.has(id)) activateTab(id); else vscode.postMessage({ type: 'activateSessionTab', id }); },
+        onBadge: (needs, unseen) => {
+          sessionsBadge.hidden = needs === 0 && unseen === 0;
+          sessionsBadge.classList.toggle('unseen', needs === 0 && unseen > 0);
+          sessionsBadge.textContent = needs > 0 ? String(needs) : '';
+          const label = needs > 0 ? 'Sessions: ' + needs + ' need you' : unseen > 0 ? 'Sessions: ' + unseen + ' done, not seen' : 'Sessions';
+          btnSessions.title = label;
+          btnSessions.setAttribute('aria-label', label);
+        },
+      });
+      btnSessions.addEventListener('click', () => {
+        closeAgentMenu(false);
+        closeTabsMenu(false);
+        sessionsMenu.toggle(btnSessions);
+      });
       const pendingOverlay = document.getElementById('pending-overlay');
       const pendingTree = document.getElementById('pending-tree');
       function setPendingOverlay(open) {
@@ -3137,6 +3302,11 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       pendingTree.addEventListener('click', (event) => {
         const target = event.target instanceof Element ? event.target : null;
         if (!target) return;
+        const seen = target.closest('[data-seen-session]');
+        if (seen) {
+          vscode.postMessage({ type: 'markSessionSeen', key: seen.dataset.seenSession });
+          return;
+        }
         const toggle = target.closest('[data-folder-toggle]');
         if (toggle) {
           toggle.parentElement.classList.toggle('collapsed');
@@ -3181,6 +3351,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
       const fSoundNotifications = document.getElementById('f-sound-notifications');
       const fPreventAltMenuFocus = document.getElementById('f-prevent-alt-menu-focus');
       const fRevealInExplorer = document.getElementById('f-reveal-in-explorer');
+      const fAgentModeStyle = document.getElementById('f-agent-mode-style');
       const fRespectGitignore = document.getElementById('f-respect-gitignore');
       const fBurstEnabled = document.getElementById('f-burst-enabled');
       const fBurstWindow = document.getElementById('f-burst-window');
@@ -3428,6 +3599,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         fSoundNotifications.checked = s.soundNotificationsEnabled;
         fPreventAltMenuFocus.checked = s.preventAltMenuFocus;
         fRevealInExplorer.checked = s.revealInExplorer;
+        fAgentModeStyle.value = s.agentModeStyle === 'watch' ? 'watch' : 'review';
         listEditors.includedPaths.set(s.includedPaths);
         listEditors.excludedPaths.set(s.excludedPaths);
         fRespectGitignore.checked = s.respectGitignore;
@@ -3519,6 +3691,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           soundNotificationsEnabled: !!fSoundNotifications.checked,
           preventAltMenuFocus: !!fPreventAltMenuFocus.checked,
           revealInExplorer: !!fRevealInExplorer.checked,
+          agentModeStyle: fAgentModeStyle.value === 'watch' ? 'watch' : 'review',
           includedPaths: listEditors.includedPaths.get(),
           burstDetectionEnabled: !!fBurstEnabled.checked,
           burstDetectionWindowMs: isFinite(burstWindow) ? Math.min(5000, Math.max(50, burstWindow)) : DEFAULTS.burstDetectionWindowMs,

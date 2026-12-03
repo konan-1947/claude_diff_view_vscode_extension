@@ -239,6 +239,7 @@ export class ClaudeRunner implements IAiRunner {
         pendingToolUses.set(toolUse.id, filePath);
         const basename = filePath.split(/[\\/]/).pop() ?? filePath;
         onProgress?.(`${toolUse.name}: ${basename}`);
+        this.diffManager.recordWrite(filePath, 'runner');
         this.diffManager.snapshotBefore(filePath).catch((err: unknown) => {
           console.error('[ai-cli-diff-view] snapshotBefore failed:', err);
         });

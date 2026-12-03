@@ -141,6 +141,16 @@
           "default": true,
           "description": "Keep focus in the terminal after Alt+Tab: sets VS Code's window.customMenuBarAltFocus to false, so releasing Alt no longer moves focus to the menu bar. Turning this off restores that setting if this extension changed it."
         },
+        "ai-cli-diff-view.agentModeStyle": {
+          "type": "string",
+          "enum": ["review", "watch"],
+          "enumDescriptions": [
+            "Review each change: diffs open as you work and every hunk is accepted or reverted.",
+            "Watch: diffs never open by themselves and have no per-hunk accept. Each change is tied to the session that made it and counts as seen once you send that session a new message, commit the file or mark it seen. Files open as tabs in the Agent panel."
+          ],
+          "default": "review",
+          "description": "How Agent mode shows the AI's changes. Has no effect outside Agent mode."
+        },
         "ai-cli-diff-view.revealInExplorer": {
           "type": "boolean",
           "default": false,

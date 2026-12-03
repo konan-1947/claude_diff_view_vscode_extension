@@ -18,6 +18,7 @@ import { DIFF_EDITOR_VIEW_TYPE } from './diffWebviewPanel';
 import { SnapshotStore, SnapshotState } from './snapshotStore';
 import { sortLikePendingTree } from './treeOrder';
 import { coalesce } from '../util/coalesce';
+import { AttributionLedger, SessionKey, UNKNOWN_SESSION } from './attributionLedger';
 
 function normalizePath(filePath: string): string {
   const fsPath = vscode.Uri.file(path.resolve(filePath)).fsPath;
@@ -134,9 +135,24 @@ export class DiffManager {
   private readonly contentChangedSoon = coalesce(() => this._onDidChangeDiffs.fire(), 300, 1000);
   private readonly disposables: vscode.Disposable[] = [];
 
+  /** File nào do session nào sửa (luôn ghi; dùng bởi Agent mode kiểu Watch). */
+  readonly attribution: AttributionLedger;
+  private readonly _onDidChangeAttribution = new vscode.EventEmitter<void>();
+  /** Coalesced: bảng ghi nhận đổi (ghi mới, đổi khoá, prune). */
+  public readonly onDidChangeAttribution = this._onDidChangeAttribution.event;
+  private readonly attributionChangedSoon = coalesce(() => this._onDidChangeAttribution.fire(), 200, 1000);
+  /**
+   * Ai đã ghi khi nguồn không nói (watcher, Bash, formatter): trả session đang chạy duy nhất,
+   * nếu không thì UNKNOWN_SESSION. Và số turn hiện tại của một session. Do SessionMonitor đặt.
+   */
+  private implicitWriter: (at: number) => SessionKey = () => UNKNOWN_SESSION;
+  private turnOf: (key: SessionKey) => number = () => 0;
+
   constructor(private readonly context: vscode.ExtensionContext) {
     this.store = new SnapshotStore(context.workspaceState);
     this.snapshots = this.store.load();
+    this.attribution = new AttributionLedger(context.workspaceState);
+    this.attribution.load((p) => this.snapshots.has(p));
     this.disposables.push(vscode.workspace.onDidChangeTextDocument((event) => {
       if (event.contentChanges.length === 0 || event.document.uri.scheme !== 'file') { return; }
       if (this.snapshots.has(normalizePath(event.document.uri.fsPath))) {
@@ -462,6 +478,7 @@ export class DiffManager {
     this.savePending = false;
     this.lastSaveAt = Date.now();
     void this.store.save(this.snapshots);
+    void this.attribution.save((p) => this.snapshots.has(p));
   }
 
   private setSnapshot(absPath: string, snapshot: SnapshotState): void {
@@ -474,12 +491,130 @@ export class DiffManager {
     this.snapshots.delete(absPath);
     this.metadataCache.delete(absPath);
     this.pendingOrder = undefined;
+    if (this.attribution.entries(absPath).length > 0) {
+      this.attribution.prune(absPath);
+      this.attributionChangedSoon.schedule();
+    }
   }
 
   private clearSnapshots(): void {
     this.snapshots.clear();
     this.metadataCache.clear();
     this.pendingOrder = undefined;
+    this.attribution.clear();
+    this.attributionChangedSoon.schedule();
+  }
+
+  // ---- Attribution (Agent mode kiểu Watch) ----
+
+  setAttributionResolvers(implicitWriter: (at: number) => SessionKey, turnOf: (key: SessionKey) => number): void {
+    this.implicitWriter = implicitWriter;
+    this.turnOf = turnOf;
+  }
+
+  /**
+   * Ghi nhận một lần ghi file. `key` undefined = nguồn không biết ai ghi (watcher): bỏ qua nếu
+   * một nguồn biết rõ (hook PreToolUse, OMP) đã ghi nhận file này trong 10 s gần đây, nếu
+   * không thì hỏi implicitWriter (session đang chạy duy nhất, hoặc unknown).
+   */
+  recordWrite(filePath: string, key: SessionKey | undefined, at = Date.now()): void {
+    const absPath = normalizePath(filePath);
+    if (key === undefined) {
+      if (at - this.attribution.lastKnownWriteAt(absPath) < 10_000) { return; }
+      key = this.implicitWriter(at);
+    }
+    this.attribution.record(absPath, key, this.turnOf(key), at);
+    this.scheduleSave();
+    this.attributionChangedSoon.schedule();
+  }
+
+  /** Nguồn biết muộn (transcript) báo `key` đã ghi file quanh `near`. */
+  reattributeWrite(filePath: string, key: SessionKey, near: number): void {
+    this.attribution.reattribute(normalizePath(filePath), key, this.turnOf(key), near, 5_000);
+    this.scheduleSave();
+    this.attributionChangedSoon.schedule();
+  }
+
+  renameSessionKey(from: SessionKey, to: SessionKey): void {
+    this.attribution.renameKey(from, to);
+    this.scheduleSave();
+    this.attributionChangedSoon.schedule();
+  }
+
+  /** Các file pending mà `key` đã ghi, mọi lần đều trước `before`. */
+  pendingFilesWrittenBefore(key: SessionKey, before: number): string[] {
+    return this.attribution.pathsWrittenBefore(key, before)
+      .filter((p) => this.snapshots.has(p))
+      .map((p) => this.getDisplayPath(p));
+  }
+
+  /** Các file pending mà `key` đã ghi (đường dẫn hiển thị, theo thứ tự Pending Files). */
+  pendingFilesOf(key: SessionKey): string[] {
+    return this.getPendingFiles().filter((p) => this.attribution.entries(normalizePath(p)).some((e) => e.sessionKey === key));
+  }
+
+  /** Session đã ghi một file pending (theo thứ tự ghi gần nhất trước). */
+  sessionsOf(filePath: string): SessionKey[] {
+    return [...this.attribution.entries(normalizePath(filePath))]
+      .sort((a, b) => b.at - a.at)
+      .map((e) => e.sessionKey);
+  }
+
+  /**
+   * Agent mode kiểu Watch: coi các file là đã xem. Như acceptFromPreview cho cả lô: snapshot
+   * dời tới nội dung hiện tại, file rời pending, không mở/đóng editor nào. Một lần lưu, một lần fire.
+   */
+  markSeen(filePaths: readonly string[]): number {
+    let count = 0;
+    for (const filePath of filePaths) {
+      const absPath = normalizePath(filePath);
+      if (!this.snapshots.has(absPath)) { continue; }
+      this.deleteSnapshot(absPath);
+      this.closePanel(absPath);
+      count++;
+    }
+    if (count > 0) {
+      this.saveNow();
+      this._onDidChangeDiffs.fire();
+    }
+    return count;
+  }
+
+  /**
+   * Commit (Watch): bên trái của diff thành nội dung file ở HEAD. `content` null = file không có
+   * trong HEAD (bị xoá trong commit). Hết khác biệt thì file rời pending; commit một phần thì
+   * file còn pending và giữ nguyên các session đã ghi nhận.
+   */
+  async rebaseSnapshots(entries: readonly { filePath: string; content: string | null }[]): Promise<number> {
+    let changed = 0;
+    for (const { filePath, content } of entries) {
+      const absPath = normalizePath(filePath);
+      if (!this.snapshots.has(absPath)) { continue; }
+      let current: string | undefined;
+      try {
+        current = Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(absPath))).toString('utf8');
+      } catch {
+        current = undefined;
+      }
+      if (!this.snapshots.has(absPath)) { continue; }
+      const existed = content !== null;
+      const same = current === undefined
+        ? !existed
+        : existed && calculateHunks(toLf(content), toLf(current)).length === 0;
+      if (same) {
+        this.deleteSnapshot(absPath);
+        this.closePanel(absPath);
+      } else {
+        this.setSnapshot(absPath, { content: content ?? '', fileExistedBefore: existed });
+        this.metadataCache.delete(absPath);
+      }
+      changed++;
+    }
+    if (changed > 0) {
+      this.saveNow();
+      this._onDidChangeDiffs.fire();
+    }
+    return changed;
   }
 
   /**

@@ -39,8 +39,12 @@ import * as vscode from 'vscode';
 import { DiffManager } from '../diff/diffManager';
 import { WorkspaceWatcher } from './workspaceWatcher';
 import { notify } from '../util/notify';
+import { committedFiles, contentAt } from './gitCommitReader';
 
 const STORED_HEAD_KEY = 'ai-cli-diff.lastHeadByFolder';
+
+/** Reflog của một commit (kể cả amend / initial / merge commit). */
+const REFLOG_COMMIT = /^commit( \((amend|initial|merge)\))?:/i;
 
 /** Nhãn hành động reflog coi là git batch-op cùng branch cần xác nhận (xem comment đầu file). */
 const REFLOG_CONFIRM_ACTION = /^(pull|merge|rebase|reset)\b/i;
@@ -58,6 +62,8 @@ export class GitBranchWatcher {
     private readonly workspaceState: vscode.Memento,
     private readonly workspaceWatcher: WorkspaceWatcher,
     private readonly debounceMs: number = 1000,
+    /** Agent mode kiểu Watch: một commit làm file trong đó được coi là đã xem. */
+    private readonly isWatchActive: () => boolean = () => false,
   ) {}
 
   private getStoredHead(folderPath: string): string | undefined {
@@ -225,6 +231,13 @@ export class GitBranchWatcher {
 
       const tabIndex = lastLine.indexOf('\t');
       const message = tabIndex >= 0 ? lastLine.slice(tabIndex + 1).trim() : '';
+      if (REFLOG_COMMIT.test(message)) {
+        // Kiểu Review: commit không đụng gì (như trước). Kiểu Watch: bên trái diff của các file
+        // trong commit thành nội dung đã commit.
+        const newSha = lastLine.split(' ')[1];
+        if (this.isWatchActive() && newSha) { void this.onCommit(folderPath, newSha); }
+        return;
+      }
       if (!REFLOG_CONFIRM_ACTION.test(message)) { return; }
 
       // Chỉ xác nhận batch-op, KHÔNG clearPendingDiffs() — xem comment đầu file.
@@ -232,6 +245,21 @@ export class GitBranchWatcher {
     }, this.debounceMs);
 
     this.reflogDebounceTimers.set(folderPath, timer);
+  }
+
+  private async onCommit(folderPath: string, sha: string): Promise<void> {
+    try {
+      const { root, files } = await committedFiles(folderPath, sha);
+      const pending = files.filter((file) => this.diffManager.hasPendingDiff(file));
+      if (pending.length === 0) { return; }
+      const entries = await Promise.all(pending.map(async (filePath) => ({
+        filePath,
+        content: await contentAt(root, sha, filePath),
+      })));
+      await this.diffManager.rebaseSnapshots(entries);
+    } catch {
+      // git missing or the commit unreadable: the files simply stay pending.
+    }
   }
 
   private async clearPendingDiffs(): Promise<void> {

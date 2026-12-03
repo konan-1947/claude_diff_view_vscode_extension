@@ -523,6 +523,7 @@ export class WorkspaceWatcher {
         if (this.snapshots.consumeSizeSkipped(absPath)) { return; }
         // A new empty file still needs a pending snapshot: accepting keeps it,
         // while reverting removes it. It has no content hunk to render.
+        this.diffManager.recordWrite(absPath, undefined);
         this.resolveOrHold(absPath, '', newContentRaw, false, burstHold);
         return;
       }
@@ -540,6 +541,8 @@ export class WorkspaceWatcher {
       // để lần save kế tiếp không bị trigger lại.
       this.snapshots.set(absPath, newContentRaw);
 
+      // Ai đã ghi (Agent mode kiểu Watch): bỏ qua nếu hook PreToolUse / OMP vừa ghi nhận.
+      this.diffManager.recordWrite(absPath, undefined);
       if (!this.diffManager.hasPendingDiff(absPath)) {
         this.resolveOrHold(absPath, oldContentRaw!, newContentRaw, true, burstHold);
       } else {
