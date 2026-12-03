@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { DiffManager, DiffPreviewMetadata } from '../diff/diffManager';
 import { coalesce } from '../util/coalesce';
+import { getAgentModeStyle } from '../util/agentModeStyle';
 import { SCROLLBAR_CSS } from '../util/scrollbarCss';
 import { SessionRow } from '../sessions/sessionTypes';
 import { renderSessionList, SESSION_LIST_CLIENT, SESSION_LIST_CSS } from '../sessions/sessionRowsHtml';
@@ -136,6 +137,15 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
     if (this.active) { this.refreshSoon.schedule(); }
   }
 
+  /** Watch mở sẵn trang Sessions, Review mở trang pending files (gọi khi vào Agent mode / đổi style). */
+  resetPageForStyle(): void {
+    const page = this.sessions && getAgentModeStyle() === 'watch' ? 'sessions' : 'changes';
+    if (page === this.page) { return; }
+    this.page = page;
+    this.headerDirty = true;
+    if (this.active) { this.refreshSoon.schedule(); }
+  }
+
   setAgentMode(active: boolean): void {
     this.active = active;
     this.headerDirty = true;
@@ -147,6 +157,7 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
       this.render();
       return;
     }
+    this.resetPageForStyle();
     void this.refresh();
   }
 

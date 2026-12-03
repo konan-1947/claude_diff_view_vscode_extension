@@ -1742,7 +1742,7 @@ ${CLAUDE_CODE_FONT_OPTIONS.map((f) => `            <option value="${escapeAttr(f
             <option value="watch">Watch (view only)</option>
           </select>
         </div>
-        <div class="setting-help">Review: diffs open as the AI edits and each change is accepted or reverted. Watch: diffs never open by themselves; each change is tied to its session and counts as seen once you send that session a new message, commit the file or mark it seen. Files open as tabs here.</div>
+        <div class="setting-help">Review: diffs open as the AI edits and each change is accepted or reverted. Watch: diffs never open by themselves; each change is tied to its session and counts as seen once you send that session a new message, commit the file or mark it seen. Files open as editable tabs here (read only while the session that wrote them is working; your first edit marks the AI's changes to that file seen), and the side bar opens on the Sessions list.</div>
         </section>
 
         <section class="settings-card">

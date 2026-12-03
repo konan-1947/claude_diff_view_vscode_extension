@@ -189,7 +189,7 @@ function pathSegments(filePath: string): string[] {
   return [folder.name, ...relative.split(path.sep).filter(Boolean)];
 }
 
-function fileIconName(filePath: string): string {
+export function fileIconName(filePath: string): string {
   const ext = path.extname(filePath).slice(1).toLowerCase();
   const icons: Record<string, string> = {
     ts: 'typescript.svg', tsx: 'react_ts.svg', js: 'javascript.svg', jsx: 'react.svg',

@@ -10,6 +10,7 @@
  * See docs/superpowers/specs/2026-12-03-agent-mode-watch-design.md.
  */
 
+import * as os from 'os';
 import * as vscode from 'vscode';
 import { TerminalSessionStore } from '../terminal/terminalSessions';
 import { coalesce } from '../util/coalesce';
@@ -373,6 +374,18 @@ export function firstLine(text: string): string {
   return line.replace(/\s+/g, ' ').slice(0, 200);
 }
 
+/**
+ * A Bash command as it reads in a narrow row: no leading `cd <dir> &&`, workspace paths
+ * relative, the home folder as `~`.
+ */
+function shortCommand(cmd: string): string {
+  let s = firstLine(cmd).replace(/^cd\s+("[^"]*"|'[^']*'|\S+)\s*(&&|;)\s*/, '');
+  const roots = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath).sort((a, b) => b.length - a.length);
+  for (const root of roots) { s = s.split(root + '/').join('').split(root).join('.'); }
+  const home = os.homedir();
+  return home ? s.split(home).join('~') : s;
+}
+
 function baseName(p: string): string {
   return p.split(/[\\/]/).pop() || p;
 }
@@ -384,7 +397,7 @@ export function toolLabel(name: string, input: unknown): string {
   const file = str(i.file_path) || str(i.notebook_path) || str(i.path);
   let arg = '';
   switch (name) {
-    case 'Bash': arg = str(i.command); break;
+    case 'Bash': arg = shortCommand(str(i.command)); break;
     case 'Grep': case 'Glob': arg = str(i.pattern) ? `"${str(i.pattern)}"` : ''; break;
     case 'WebFetch': arg = str(i.url); break;
     case 'WebSearch': arg = str(i.query); break;

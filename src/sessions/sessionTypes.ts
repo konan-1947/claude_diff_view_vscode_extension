@@ -27,11 +27,11 @@ export interface SessionRow {
   activity: string;
   /** Running subagents' descriptions. */
   subagents: string[];
-  /** Latest activities, newest last (expanded timeline). */
+  /** Latest activities, newest last (line 2's tooltip). */
   history: string[];
   /** Line 3 (pending files attributed to this session), filled in by the panel. */
   files?: number;
-  /** The pending files themselves (path and diff stats), for the row's folder tree. */
+  /** The pending files themselves (path and diff stats), listed under the row when it is opened. */
   fileList?: { filePath: string; additions: number; deletions: number; hunks: number }[];
   additions?: number;
   deletions?: number;

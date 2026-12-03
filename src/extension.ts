@@ -215,6 +215,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       }
       if (e.affectsConfiguration('ai-cli-diff-view.agentModeStyle')) {
         agentModeTerminal?.refreshAgentStyle();
+        agentChangesPanel.resetPageForStyle();
         agentChangesPanel.scheduleRefresh();
       }
       if (e.affectsConfiguration('ai-cli-diff-view.preventAltMenuFocus')) {
