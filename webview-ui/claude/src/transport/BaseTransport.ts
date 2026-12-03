@@ -377,8 +377,9 @@ export abstract class BaseTransport {
     await this.sendRequest({ type: "set_effort_level", channelId, effortLevel, persist }, channelId);
   }
 
-  listSessions(): Promise<any> {
-    return this.sendRequest({ type: "list_sessions_request" });
+  /** limit: read only the transcripts written last; unset = all of them */
+  listSessions(limit?: number): Promise<any> {
+    return this.sendRequest({ type: "list_sessions_request", limit });
   }
   getSession(sessionId: string): Promise<any> {
     return this.sendRequest({ type: "get_session_request", sessionId });

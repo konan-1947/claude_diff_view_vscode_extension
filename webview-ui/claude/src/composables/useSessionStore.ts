@@ -31,13 +31,15 @@ export interface UseSessionStoreReturn {
 
   // Computed properties
   sessionsByLastModified: ComputedRef<Session[]>;
+  /** Older transcripts not read yet (see SessionStore.hasMoreSessions) */
+  hasMoreSessions: Ref<boolean>;
   connectionState: ComputedRef<string>;
 
   // Methods
   onPermissionRequested: (callback: (event: PermissionEvent) => void) => () => void;
   getConnection: () => Promise<BaseTransport>;
   createSession: (options?: SessionOptions) => Promise<Session>;
-  listSessions: () => Promise<void>;
+  listSessions: (options?: { all?: boolean }) => Promise<void>;
   setActiveSession: (session: Session | undefined) => void;
   dispose: () => void;
 
@@ -59,6 +61,7 @@ export function useSessionStore(store: SessionStore): UseSessionStoreReturn {
   // 🔥 Wrap alien computed with useSignal
   const sessionsByLastModified = useSignal(store.sessionsByLastModified) as unknown as ComputedRef<Session[]>;
   const connectionState = useSignal(store.connectionState) as unknown as ComputedRef<string>;
+  const hasMoreSessions = useSignal(store.hasMoreSessions);
 
   // 🔥 Bind all methods (so `this` is correct)
   const onPermissionRequested = store.onPermissionRequested.bind(store);
@@ -75,6 +78,7 @@ export function useSessionStore(store: SessionStore): UseSessionStoreReturn {
 
     // Computed properties
     sessionsByLastModified,
+    hasMoreSessions,
     connectionState,
 
     // Methods

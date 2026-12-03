@@ -815,6 +815,8 @@ export interface GetAssetUrisResponse {
  */
 export interface ListSessionsRequest {
     type: "list_sessions_request";
+    /** Read only this many of the most recently written transcripts; unset = all */
+    limit?: number;
 }
 
 export interface ListSessionsResponse {
@@ -827,6 +829,8 @@ export interface ListSessionsResponse {
         worktree?: string;
         isCurrentWorkspace: boolean;
     }>;
+    /** Older transcripts were not read (the request had a limit) */
+    hasMore?: boolean;
 }
 
 /**

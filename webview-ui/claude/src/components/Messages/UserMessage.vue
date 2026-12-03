@@ -18,11 +18,25 @@
                   <img :src="img" :alt="`Image ${i + 1}`" />
                 </button>
               </div>
-              <div v-if="displayContent.trim()" class="message-body">{{ displayContent }}</div>
+              <div
+                v-if="displayContent.trim()"
+                ref="bodyRef"
+                class="message-body"
+                :class="{ clamped: overflowing && !expanded, expanded }"
+              >{{ displayContent }}</div>
             </div>
           </div>
           <!-- Under the bubble, right-aligned; always takes its height so hover never shifts rows -->
           <div class="message-actions">
+              <button
+                v-if="overflowing"
+                class="expand-button"
+                :aria-expanded="expanded"
+                @click.stop="expanded = !expanded"
+              >
+                <span class="codicon" :class="expanded ? 'codicon-chevron-up' : 'codicon-chevron-down'"></span>
+                {{ expanded ? 'Show less' : 'Show more' }}
+              </button>
               <Tooltip :content="copied ? 'Copied' : 'Copy message'">
                 <button class="restore-button" :class="{ copied }" @click.stop="copy">
                   <span class="codicon" :class="copied ? 'codicon-check' : 'codicon-copy'"></span>
@@ -45,7 +59,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue';
+import { ref, computed, inject, watch, onBeforeUnmount } from 'vue';
 import { RestoreCheckpointKey } from '../../composables/runtimeContext';
 import type { Message } from '../../models/Message';
 import type { ToolContext } from '../../types/tool';
@@ -76,6 +90,32 @@ const images = computed(() => {
   }
   return out;
 });
+
+// A long prompt is clamped to a few lines; "Show more" opens it in place
+const bodyRef = ref<HTMLElement | null>(null);
+const expanded = ref(false);
+const overflowing = ref(false);
+let observer: ResizeObserver | undefined;
+
+function measure() {
+  const el = bodyRef.value;
+  // Expanded, the clamp is gone: keep the button so it can close again
+  if (!el || expanded.value) return;
+  overflowing.value = el.scrollHeight > el.clientHeight + 1;
+}
+
+watch(bodyRef, el => {
+  observer?.disconnect();
+  if (!el) {
+    overflowing.value = false;
+    return;
+  }
+  observer ??= new ResizeObserver(measure);
+  observer.observe(el);
+  measure();
+});
+watch(displayContent, () => requestAnimationFrame(measure));
+onBeforeUnmount(() => observer?.disconnect());
 
 /** Image open in the full-size popup */
 const preview = ref<string | null>(null);
@@ -165,8 +205,6 @@ function handleRestore() {
 .message-text > div:first-child {
   min-width: 0;
   height: min-content;
-  max-height: 120px;
-  overflow: hidden;
   line-height: 22px;
   font-family: inherit;
   font-size: 14px;
@@ -183,13 +221,43 @@ function handleRestore() {
 }
 
 /* The 120px clamp applies to the text only, so thumbnails do not eat into it */
-.message-text > div:first-child:has(.message-images) {
+.message-body {
+  max-height: 120px;
+  overflow: hidden;
+}
+
+.message-body.expanded {
   max-height: none;
 }
 
-.message-text > div:first-child:has(.message-images) .message-body {
-  max-height: 120px;
-  overflow: hidden;
+/* Clamped: the last line fades out so the cut is visible */
+.message-body.clamped {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+/* Always visible (not only on hover): it is the only sign the text is cut */
+.expand-button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  padding: 0 6px 0 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.expand-button:hover {
+  color: var(--vscode-foreground);
+  background-color: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.expand-button .codicon {
+  font-size: 12px;
 }
 
 .message-images {

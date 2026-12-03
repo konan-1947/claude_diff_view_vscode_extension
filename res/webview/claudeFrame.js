@@ -320,6 +320,8 @@
     var blobUrl = null;
     var html = null;
     var aliveTimer = 0;
+    // focus() asked before the document loaded: done once it has
+    var focusOnLoad = false;
 
     var frame = {
       id: id,
@@ -346,6 +348,7 @@
         try { iframe.contentWindow.postMessage(payload, '*'); } catch (_) { /* navigating */ }
       },
       focus: function () {
+        if (!loaded) focusOnLoad = true;
         try { iframe.focus(); iframe.contentWindow.focus(); } catch (_) {}
       },
       dispose: function () {
@@ -365,8 +368,21 @@
       frame.zoomChecked = false;
       applyAppearance(frame);
       try { forwardKeys(iframe.contentWindow); } catch (_) {}
+      // The host keeps the focus across alt-tab only for a view it was told is
+      // focused (terminalFocusState): an iframe's focus never reaches the
+      // parent document's elements, so report it from the iframe's window.
+      if (options.onFocusChange) {
+        try {
+          iframe.contentWindow.addEventListener('focus', function () { options.onFocusChange(true); });
+          iframe.contentWindow.addEventListener('blur', function () { options.onFocusChange(false); });
+        } catch (_) {}
+      }
       var pending = queue.splice(0);
       pending.forEach(function (p) { frame.post(p); });
+      if (focusOnLoad) {
+        focusOnLoad = false;
+        frame.focus();
+      }
     });
 
     function showNotice(text) {

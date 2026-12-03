@@ -68,6 +68,12 @@ export interface SessionInfo {
     isCurrentWorkspace: boolean;
 }
 
+/** Sessions of the transcripts read; hasMore: older transcript files were left unread */
+export interface SessionList {
+    sessions: SessionInfo[];
+    hasMore: boolean;
+}
+
 /**
  * Session service interface
  */
@@ -77,7 +83,7 @@ export interface IClaudeSessionService {
     /**
      * List all sessions for a working directory
      */
-    listSessions(cwd: string): Promise<SessionInfo[]>;
+    listSessions(cwd: string, limit?: number): Promise<SessionList>;
 
     /**
      * Get all messages of a session
@@ -347,35 +353,63 @@ interface SessionData {
 /**
  * Load the session history of a project
  */
-async function loadProjectData(cwd: string): Promise<SessionData> {
+/**
+ * Transcript files of a project, newest first. Only stats them: reading is
+ * what costs (a project can hold GBs of transcripts).
+ */
+async function listTranscriptFiles(cwd: string): Promise<string[]> {
     const projectDir = getProjectHistoryDir(cwd);
 
     let files: string[];
     try {
         files = await fs.readdir(projectDir);
     } catch {
-        return {
-            sessionMessages: new Map(),
-            messages: new Map(),
-            summaries: new Map(),
-            titles: new Map()
-        };
+        return [];
     }
 
     const fileStats = await Promise.all(
-        files.map(async file => {
-            const filePath = path.join(projectDir, file);
-            const stat = await fs.stat(filePath);
-            return { name: filePath, stat };
-        })
+        files
+            .filter(file => file.endsWith(".jsonl"))
+            .map(async file => {
+                const filePath = path.join(projectDir, file);
+                try {
+                    return { name: filePath, stat: await fs.stat(filePath) };
+                } catch {
+                    return undefined;
+                }
+            })
     );
 
-    const jsonlFiles = fileStats
-        .filter(file => file.stat.isFile() && file.name.endsWith(".jsonl"))
-        .sort((a, b) => a.stat.mtime.getTime() - b.stat.mtime.getTime());
+    return fileStats
+        .filter((file): file is NonNullable<typeof file> => !!file && file.stat.isFile())
+        .sort((a, b) => b.stat.mtime.getTime() - a.stat.mtime.getTime())
+        .map(file => file.name);
+}
 
-    const loadedData = await Promise.all(
-        jsonlFiles.map(async file => {
+/**
+ * Load the session history of a project: every transcript, or only the
+ * `limit` most recently written ones.
+ */
+async function loadProjectData(cwd: string, limit?: number): Promise<SessionData & { hasMore: boolean }> {
+    const files = await listTranscriptFiles(cwd);
+    const picked = limit === undefined ? files : files.slice(0, limit);
+    return { ...(await loadFiles(picked)), hasMore: picked.length < files.length };
+}
+
+/**
+ * Parse the given transcript files. Read one after another: each file's text
+ * is dropped before the next is read, instead of every file's at once.
+ */
+async function loadFiles(paths: string[]): Promise<SessionData> {
+    const loadedData: Array<{
+        sessionId: string | null;
+        sessionMessages: Map<string, SessionMessage>;
+        summaries: Map<string, string>;
+        titles: Map<string, string>;
+    }> = [];
+    // Oldest first, so a message a newer file repeats (fork) wins
+    for (const name of [...paths].reverse()) {
+        loadedData.push(await (async (file: { name: string }) => {
             const sessionId = validateSessionId(path.basename(file.name, ".jsonl"));
 
             if (!sessionId) {
@@ -419,8 +453,8 @@ async function loadProjectData(cwd: string): Promise<SessionData> {
             }
 
             return { sessionId, sessionMessages: messages, summaries, titles };
-        })
-    );
+        })({ name }));
+    }
 
     const sessionMessages = new Map<string, Set<string>>();
     const allMessages = new Map<string, SessionMessage>();
@@ -474,6 +508,25 @@ function getTranscripts(data: SessionData): SessionMessage[][] {
 }
 
 /**
+ * The conversation of a session: the chain ending at its newest message.
+ * undefined when the data holds no message of it.
+ */
+function sessionTranscript(sessionId: string, data: SessionData): SessionMessage[] | undefined {
+    const messageUuids = data.sessionMessages.get(sessionId);
+    if (!messageUuids) {
+        return undefined;
+    }
+    let latest: SessionMessage | undefined;
+    for (const uuid of messageUuids) {
+        const msg = data.messages.get(uuid);
+        if (msg && (!latest || new Date(msg.timestamp).getTime() > new Date(latest.timestamp).getTime())) {
+            latest = msg;
+        }
+    }
+    return latest ? getTranscript(latest, data) : undefined;
+}
+
+/**
  * Rebuild the full conversation chain. Crosses compactions (a compact_boundary
  * has no parentUuid, only logicalParentUuid), so a resumed conversation still
  * shows what came before /compact, as the CLI's transcript does.
@@ -513,14 +566,14 @@ export class ClaudeSessionService implements IClaudeSessionService {
     /**
      * List all sessions for a working directory
      */
-    async listSessions(cwd: string): Promise<SessionInfo[]> {
+    async listSessions(cwd: string, limit?: number): Promise<SessionList> {
         try {
-            this.logService.info(`[ClaudeSessionService] Loading session list: ${cwd}`);
+            this.logService.info(`[ClaudeSessionService] Loading session list: ${cwd} (${limit === undefined ? 'all' : `newest ${limit}`} transcripts)`);
 
             // Conversations Claude UI made earlier: listed by `claude --resume` too
             await sweepProject(cwd);
 
-            const data = await loadProjectData(cwd);
+            const data = await loadProjectData(cwd, limit);
 
             const transcripts = getTranscripts(data);
 
@@ -539,11 +592,11 @@ export class ClaudeSessionService implements IClaudeSessionService {
                 };
             });
 
-            this.logService.info(`[ClaudeSessionService] Found ${sessions.length} session(s)`);
-            return sessions;
+            this.logService.info(`[ClaudeSessionService] Found ${sessions.length} session(s)${data.hasMore ? ', older transcripts not read' : ''}`);
+            return { sessions, hasMore: data.hasMore };
         } catch (error) {
             this.logService.error(`[ClaudeSessionService] Failed to load session list:`, error);
-            return [];
+            return { sessions: [], hasMore: false };
         }
     }
 
@@ -562,25 +615,24 @@ export class ClaudeSessionService implements IClaudeSessionService {
                 return messages;
             }
 
-            const data = await loadProjectData(cwd);
-
-            const messageUuids = data.sessionMessages.get(sessionIdOrPath);
-            if (!messageUuids) {
+            // Its own transcript is enough, unless the conversation goes on
+            // from a message only another transcript holds.
+            const id = validateSessionId(sessionIdOrPath);
+            let data: SessionData = id
+                ? await loadFiles([path.join(getProjectHistoryDir(cwd), `${id}.jsonl`)])
+                : await loadProjectData(cwd);
+            let chain = sessionTranscript(sessionIdOrPath, data);
+            const root = chain?.[0];
+            if (id && (!chain || (root && (root.parentUuid ?? root.logicalParentUuid)))) {
+                this.logService.info(`[ClaudeSessionService] ${id} continues another transcript: reading the project`);
+                data = await loadProjectData(cwd);
+                chain = sessionTranscript(sessionIdOrPath, data);
+            }
+            if (!chain) {
                 return [];
             }
 
-            const sessionMessageList = Array.from(data.messages.values())
-                .filter(msg => messageUuids.has(msg.uuid))
-                .sort((a, b) =>
-                    new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-                );
-
-            const latestMessage = sessionMessageList[0];
-            if (!latestMessage) {
-                return [];
-            }
-
-            const result = getTranscript(latestMessage, data)
+            const result = chain
                 .map(convertMessage)
                 .filter(msg => !!msg);
 
@@ -623,7 +675,7 @@ export class ClaudeSessionService implements IClaudeSessionService {
  * A prompt the user typed into the CLI while a turn was running: the CLI hands
  * it to the model mid-turn and stores it only as a `queued_command`
  * attachment, never as a user message, so without this a reloaded session
- * loses it. Task notifications and subagent hand-backs travel the same way
+ * loses it. Same for a prompt Claude UI sent mid-turn through the SDK. Task notifications and subagent hand-backs travel the same way
  * (other `commandMode` / `origin`) and stay hidden. Returned without a uuid:
  * there is no file-history snapshot at that point, so no rewind/restore.
  */
@@ -631,7 +683,11 @@ function queuedPrompt(att: any): string | any[] | undefined {
     if (att?.type !== "queued_command" || att.commandMode !== "prompt" || att.isMeta) {
         return undefined;
     }
-    if (att.origin?.kind !== "human" && att.humanTurn !== true) {
+    // A prompt the SDK sent mid-turn (Claude UI) carries no origin at all, only
+    // rowSource "local": that one is the user's too. Any other origin (peer,
+    // subagent hand-back...) is not.
+    const kind = att.origin?.kind;
+    if (kind !== undefined && kind !== "human" && att.humanTurn !== true) {
         return undefined;
     }
     const prompt = att.prompt;

@@ -6,6 +6,14 @@ import type { PermissionRequest } from './PermissionRequest';
 import type { SessionSummary } from './types';
 
 const LIST_SESSIONS_TIMEOUT_MS = 15_000;
+/** Reading every transcript of a big project takes a while */
+const LIST_ALL_SESSIONS_TIMEOUT_MS = 120_000;
+/**
+ * Transcripts read for a normal list: the ones written last. Reading all of
+ * them (GBs in a long-lived project) blocks the extension host for seconds,
+ * so the rest are read only when the user asks for older chats.
+ */
+const RECENT_TRANSCRIPTS = 5;
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -28,6 +36,8 @@ export interface OpenConflict {
 
 export class SessionStore {
   readonly sessions = signal<Session[]>([]);
+  /** Older transcripts were not read yet: listSessions({ all: true }) reads them */
+  readonly hasMoreSessions = signal(false);
   readonly activeSession = signal<Session | undefined>(undefined);
   readonly permissionRequested = new EventEmitter<PermissionEvent>();
   /** Set while ChatPage asks what to do about an OpenConflict */
@@ -40,6 +50,10 @@ export class SessionStore {
   readonly connectionState = computed(() => this.connectionManager.state());
 
   private currentConnectionPromise?: Promise<void>;
+  /** The request in flight reads every transcript */
+  private currentListAll = false;
+  /** Every transcript has been read once: the sessions they hold stay listed */
+  private allLoaded = false;
   private effectCleanups: Array<() => void> = [];
 
   constructor(
@@ -155,21 +169,36 @@ export class SessionStore {
     return session;
   }
 
-  async listSessions(): Promise<void> {
+  /**
+   * Refresh the list from the newest transcripts; all: read every transcript
+   * (older chats). Sessions already listed are kept, so after one full read a
+   * refresh only needs the newest files again.
+   */
+  async listSessions(options?: { all?: boolean }): Promise<void> {
+    const all = !!options?.all;
     if (this.currentConnectionPromise) {
-      return this.currentConnectionPromise;
+      if (this.currentListAll || !all) {
+        return this.currentConnectionPromise;
+      }
+      await this.currentConnectionPromise.catch(() => undefined);
+      return this.listSessions(options);
     }
 
+    this.currentListAll = all;
     this.currentConnectionPromise = (async () => {
       try {
         const connection = await this.getConnection();
         // An unanswered request must not keep the history page (and every later
         // call, which reuses this promise) on "Loading…" forever.
         const response = await withTimeout(
-          connection.listSessions(),
-          LIST_SESSIONS_TIMEOUT_MS,
+          connection.listSessions(all ? undefined : RECENT_TRANSCRIPTS),
+          all ? LIST_ALL_SESSIONS_TIMEOUT_MS : LIST_SESSIONS_TIMEOUT_MS,
           'Timed out loading chat history'
         );
+        if (all) {
+          this.allLoaded = true;
+        }
+        this.hasMoreSessions(!this.allLoaded && !!response.hasMore);
 
         const existing = new Map(
           this.sessions()
@@ -206,6 +235,7 @@ export class SessionStore {
         );
       } finally {
         this.currentConnectionPromise = undefined;
+        this.currentListAll = false;
       }
     })();
 

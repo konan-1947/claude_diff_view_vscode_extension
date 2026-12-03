@@ -55,6 +55,11 @@
           </button>
         </div>
       </template>
+
+      <div v-if="!loading && !error && (store.hasMoreSessions.value || loadingOlder)" class="more-row">
+        <span v-if="loadingOlder" class="more-note">Loading older chats…</span>
+        <button v-else class="link-btn" @click="loadOlderSessions">Load older chats</button>
+      </div>
     </div>
   </div>
 </template>
@@ -109,6 +114,21 @@ const filteredSessions = computed(() => {
   // Already sorted newest first by sessionsByLastModified, no need to sort again
   return sessions;
 });
+
+const loadingOlder = ref(false);
+
+// Older chats: reads every transcript of the project, so only on request
+const loadOlderSessions = async () => {
+  loadingOlder.value = true;
+  error.value = '';
+  try {
+    await store.listSessions({ all: true });
+  } catch (err) {
+    error.value = `Failed to load chat history: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    loadingOlder.value = false;
+  }
+};
 
 // Methods
 const refreshSessions = async () => {
@@ -342,6 +362,17 @@ onMounted(() => {
   flex-shrink: 0;
   font-size: 12px;
   color: var(--cs-fg-52);
+}
+
+.more-row {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.more-note {
+  color: var(--cs-fg-60);
 }
 
 .note {

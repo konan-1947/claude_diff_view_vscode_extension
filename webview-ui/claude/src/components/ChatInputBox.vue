@@ -65,7 +65,9 @@
       :initial-query="panelArg"
       filterable
       empty-text="No earlier conversations in this workspace"
-      :actions="[{ label: 'All chats', run: openHistory }]"
+      :actions="resumeHasMore
+        ? [{ label: 'Older chats', run: loadAllSessions }, { label: 'All chats', run: openHistory }]
+        : [{ label: 'All chats', run: openHistory }]"
       @select="resumeSession"
       @close="closePanel"
     />
@@ -197,7 +199,7 @@
     <div
       v-show="!activePanel"
       ref="textareaRef"
-      contenteditable="true"
+      contenteditable="plaintext-only"
       class="aislash-editor-input custom-scroll-container"
       :data-placeholder="placeholder"
       :style="{ minHeight: INPUT_MIN_HEIGHT + 'px', height: INPUT_MIN_HEIGHT + 'px' }"
@@ -619,6 +621,8 @@ function notify(message: string, severity: 'info' | 'warning' | 'error' = 'info'
 // `/resume`: conversations of this workspace, newest first
 const resumeItems = ref<ListPanelItem[]>([])
 const resumeLoading = ref(false)
+/** Only the newest transcripts were read: "Older chats" reads the rest */
+const resumeHasMore = ref(false)
 
 function relativeTime(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return ''
@@ -635,6 +639,7 @@ function relativeTime(ms: number): string {
 function buildResumeItems() {
   const store = runtime?.sessionStore
   if (!store) return
+  resumeHasMore.value = store.hasMoreSessions()
   const active = store.activeSession()
   resumeItems.value = store
     .sessionsByLastModified()
@@ -650,6 +655,17 @@ function buildResumeItems() {
         current: s === active,
       }
     })
+}
+
+async function loadAllSessions() {
+  resumeHasMore.value = false
+  try {
+    await runtime?.sessionStore.listSessions({ all: true })
+  } catch (error) {
+    console.warn('[ChatInputBox] session list failed:', error)
+  } finally {
+    buildResumeItems()
+  }
 }
 
 async function loadSessions() {
@@ -1508,16 +1524,24 @@ function handlePaste(event: ClipboardEvent) {
     }
   }
 
-  if (files.length > 0) {
+  if (files.length === 0) {
+    // Text: insert it as plain text, never the clipboard's HTML (formatting,
+    // links, images). insertText keeps the browser's undo stack.
+    const text = clipboard.getData('text/plain')
+    if (!text) return
     event.preventDefault()
-    // Create a FileList-like object
-    const dataTransfer = new DataTransfer()
-    for (const file of files) {
-      dataTransfer.items.add(file)
-    }
-    // Trigger adding the attachments
-    handleAddFiles(dataTransfer.files)
+    document.execCommand('insertText', false, text.replace(/\r\n?/g, '\n'))
+    return
   }
+
+  event.preventDefault()
+  // Create a FileList-like object
+  const dataTransfer = new DataTransfer()
+  for (const file of files) {
+    dataTransfer.items.add(file)
+  }
+  // Trigger adding the attachments
+  handleAddFiles(dataTransfer.files)
 }
 
 function getWorkspaceRoot(): string | undefined {
@@ -1843,7 +1867,7 @@ function onWindowFocus() {
   }, 0)
 }
 
-const INTERACTIVE = 'input, textarea, select, button, a, [contenteditable="true"], [tabindex], [role="button"], [role="option"], [role="dialog"], label, summary'
+const INTERACTIVE = 'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [tabindex], [role="button"], [role="option"], [role="dialog"], label, summary'
 
 function onDocumentMouseUp(event: MouseEvent) {
   if (event.button !== 0 || promptOpen()) return

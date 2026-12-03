@@ -292,7 +292,7 @@ function onDrop(e: DragEvent): void {
 
 // keep a text selection (to copy); otherwise give the keys back to omp
 function onMouseUp(e: MouseEvent): void {
-  if ((e.target as HTMLElement).closest('input, textarea, [contenteditable="true"], .command-panel')) return;
+  if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]:not([contenteditable="false"]), .command-panel')) return;
   if (!String(window.getSelection() || '')) focusKeys();
 }
 

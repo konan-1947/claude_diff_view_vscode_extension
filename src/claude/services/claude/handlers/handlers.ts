@@ -635,14 +635,14 @@ export async function handleOpenDiff(
  * List session history
  */
 export async function handleListSessions(
-    _request: ListSessionsRequest,
+    request: ListSessionsRequest,
     context: HandlerContext
 ): Promise<ListSessionsResponse> {
     const { logService, sessionService, workspaceService } = context;
 
     try {
         const cwd = workspaceService.getDefaultWorkspaceFolder()?.uri.fsPath || process.cwd();
-        const sessions = await sessionService.listSessions(cwd);
+        const { sessions, hasMore } = await sessionService.listSessions(cwd, request.limit);
 
         // Add the worktree and isCurrentWorkspace fields
         const sessionsWithMeta = sessions.map(session => ({
@@ -653,7 +653,8 @@ export async function handleListSessions(
 
         return {
             type: "list_sessions_response",
-            sessions: sessionsWithMeta
+            sessions: sessionsWithMeta,
+            hasMore
         };
     } catch (error) {
         logService.error(`Failed to list sessions: ${error}`);
