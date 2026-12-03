@@ -2,7 +2,7 @@
   "name": "ai-cli-diff-view",
   "displayName": "AI CLI diff view",
   "description": "Cursor-like inline diff review for any AI CLI agent's file edits, right inside VS Code",
-  "version": "6.1.1",
+  "version": "6.2.0",
   "publisher": "konan1947",
   "license": "AGPL-3.0-only",
   "repository": {
@@ -143,7 +143,10 @@
         },
         "ai-cli-diff-view.agentModeStyle": {
           "type": "string",
-          "enum": ["review", "watch"],
+          "enum": [
+            "review",
+            "watch"
+          ],
           "enumDescriptions": [
             "Review each change: diffs open as you work and every hunk is accepted or reverted.",
             "Watch: diffs never open by themselves and have no per-hunk accept. Each change is tied to the session that made it and counts as seen once you send that session a new message, commit the file or mark it seen. Files open as tabs in the Agent panel."
