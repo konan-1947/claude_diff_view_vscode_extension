@@ -9,9 +9,10 @@ export type SessionRowKind = 'claude' | 'omp' | 'terminal' | 'external';
 /**
  * needs: waiting for the user (permission, question). working: running a turn.
  * doneUnseen: a turn ended while its tab was not in front. idle: nothing to look at.
- * error: the last turn failed or the session exited.
+ * idle: alive, ready for the next message. error: the last turn failed (the session is still
+ * alive). ended: the session's process exited.
  */
-export type SessionRowState = 'needs' | 'working' | 'doneUnseen' | 'idle' | 'error';
+export type SessionRowState = 'needs' | 'working' | 'doneUnseen' | 'idle' | 'error' | 'ended';
 
 export interface SessionRow {
   /** Attribution key (tab id, or 'ext:<claude session id>'). */

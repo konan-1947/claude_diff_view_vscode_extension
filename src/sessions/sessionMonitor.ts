@@ -144,7 +144,8 @@ export class SessionMonitor implements vscode.Disposable {
   private stateOf(t: Tracked): SessionRowState {
     if (t.needs) { return 'needs'; }
     if (t.busy) { return 'working'; }
-    if (t.error || t.exited) { return 'error'; }
+    if (t.exited) { return 'ended'; }
+    if (t.error) { return 'error'; }
     return t.unseen ? 'doneUnseen' : 'idle';
   }
 
@@ -222,7 +223,7 @@ export class SessionMonitor implements vscode.Disposable {
     t.busy = false;
     t.needs = undefined;
     t.error = error;
-    if (lastText) { t.lastText = lastText; }
+    if (lastText) { t.lastText = plainBlock(lastText); }
     t.narration = undefined;
     t.toolDescription = undefined;
     if (wasBusy) {
@@ -246,7 +247,7 @@ export class SessionMonitor implements vscode.Disposable {
     if (!Array.isArray(content)) { return; }
     for (const block of content) {
       if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
-        t.lastText = firstLine(block.text);
+        t.lastText = plainBlock(block.text);
         if (live) { t.narration = firstSentence(block.text); }
       } else if (block?.type === 'tool_use' && live) {
         const name = String(block.name ?? '');
@@ -367,6 +368,26 @@ export function firstSentence(text: string): string | undefined {
   const m = /^(.{8,}?[.!?。:])(\s|$)/.exec(line);
   const sentence = (m ? m[1] : line).replace(/[.:。]$/, '').trim();
   return sentence ? sentence.slice(0, 120) : undefined;
+}
+
+/**
+ * A message as one plain paragraph for a narrow row: code blocks and table rows dropped, markdown
+ * marks (headings, list bullets, quotes, bold/italic, inline code, links) removed, lines joined.
+ * The row clamps it to two lines; the whole of it is the tooltip.
+ */
+export function plainBlock(text: string): string {
+  return text
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !/^\|/.test(l) && !/^[-*_]{3,}$/.test(l) && !/^#{1,6}\s/.test(l))
+    .map((l) => l.replace(/^(>\s*|[-*+]\s+|\d+[.)]\s+)/, ''))
+    .join(' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|\*|`)(\S(?:.*?\S)?)\1/g, '$2')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 600);
 }
 
 export function firstLine(text: string): string {
