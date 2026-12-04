@@ -35,6 +35,9 @@
             :placeholder="option.label"
             @focus="index = i"
             @keydown="onInputKeydown($event, i)"
+            @paste="onInputPaste($event, i)"
+            @dragover="onInputDragOver"
+            @drop="onInputDrop($event, i)"
           />
         </template>
         <template v-else>
@@ -48,7 +51,9 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { inject, nextTick, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { RuntimeKey } from '../../composables/runtimeContext'
+import { convertFileToAttachment } from '../../types/attachment'
 
 export interface PromptOption {
   label: string
@@ -199,6 +204,72 @@ function onInputKeydown(event: KeyboardEvent, i: number) {
     event.preventDefault()
     event.stopPropagation()
   }
+}
+
+// A text row's answer is a plain string, so a pasted or dropped file (a
+// screenshot, say) cannot ride along as an image block: the host saves it under
+// the temp dir and its path goes into the text, where Claude can Read it.
+// No runtime (the OMP page) → the browser's default paste.
+const runtime = inject(RuntimeKey, undefined)
+
+async function insertFiles(files: File[], i: number) {
+  const input = inputs.get(i)
+  if (!runtime || !input || files.length === 0) return
+  const start = input.selectionStart ?? input.value.length
+  const end = input.selectionEnd ?? start
+  try {
+    const connection = await runtime.connectionManager.get()
+    const paths = await Promise.all(files.map(async (file) => {
+      const a = await convertFileToAttachment(file)
+      const res = await connection.saveAttachment(a.fileName || 'image.png', a.data)
+      return typeof res?.path === 'string' ? res.path : ''
+    }))
+    const text = paths.filter(Boolean).join(' ')
+    if (!text) return
+    const value = texts.value[i] ?? ''
+    const before = value.slice(0, start)
+    const after = value.slice(end)
+    const insert = (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '')
+    texts.value = { ...texts.value, [i]: before + insert + after }
+    await nextTick()
+    const caret = before.length + insert.length
+    input.focus()
+    input.setSelectionRange(caret, caret)
+  } catch (e) {
+    console.error('[PromptOptions] Failed to save pasted file:', e)
+  }
+}
+
+function clipboardFiles(data: DataTransfer | null): File[] {
+  if (!data) return []
+  const files: File[] = []
+  for (const item of Array.from(data.items ?? [])) {
+    if (item.kind !== 'file') continue
+    const file = item.getAsFile()
+    if (file) files.push(file)
+  }
+  if (files.length === 0 && data.files?.length) files.push(...Array.from(data.files))
+  return files
+}
+
+function onInputPaste(event: ClipboardEvent, i: number) {
+  if (!runtime) return
+  const files = clipboardFiles(event.clipboardData)
+  if (files.length === 0) return
+  event.preventDefault()
+  void insertFiles(files, i)
+}
+
+function onInputDragOver(event: DragEvent) {
+  if (runtime && event.dataTransfer?.types.includes('Files')) event.preventDefault()
+}
+
+function onInputDrop(event: DragEvent, i: number) {
+  if (!runtime) return
+  const files = clipboardFiles(event.dataTransfer)
+  if (files.length === 0) return
+  event.preventDefault()
+  void insertFiles(files, i)
 }
 
 function focus() {
