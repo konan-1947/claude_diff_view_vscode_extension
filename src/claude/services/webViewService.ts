@@ -85,6 +85,9 @@ export interface IWebViewService {
 
 	/** Another tab (not `exceptTabId`) holding `sessionId` */
 	sessionOwner(sessionId: string, exceptTabId?: string): { tabId: string; title: string } | undefined;
+
+	/** The tab that launched `channelId` */
+	tabOfChannel(channelId: string): string | undefined;
 }
 
 export class WebViewService implements IWebViewService {
@@ -188,6 +191,10 @@ export class WebViewService implements IWebViewService {
 
 	requestTab(request: ClaudeUiTabRequest): void {
 		this.tabRequests.fire(request);
+	}
+
+	tabOfChannel(channelId: string): string | undefined {
+		return this.channelOwner.get(channelId);
 	}
 
 	setSessionOwnerLookup(lookup: (sessionId: string, exceptTabId?: string) => { tabId: string; title: string } | undefined): void {

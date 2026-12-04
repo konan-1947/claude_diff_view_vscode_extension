@@ -21,6 +21,11 @@ export interface AgentChangesSessions {
   currentTabId: () => string | undefined;
   focusTab: (tabId: string) => void;
   openFiles: (key: string) => void;
+  renameTab: (tabId: string) => void;
+  closeTab: (tabId: string) => void;
+  sendResult: (from: string, to: string) => void;
+  wait: (source: string, target: string) => void;
+  unwait: (source: string, target: string) => void;
 }
 
 // Custom AI CLI Diff View icon set: 24 grid, 20 live area, round caps/joins.
@@ -99,6 +104,18 @@ export class AgentChangesPanel implements vscode.WebviewViewProvider, vscode.Dis
         this.markSessionSeen?.((message as { key: string }).key);
       } else if (msg.type === 'focusTab' && typeof (message as { id?: unknown }).id === 'string') {
         this.sessions?.focusTab((message as { id: string }).id);
+      } else if (msg.type === 'renameTab' && typeof (message as { id?: unknown }).id === 'string') {
+        this.sessions?.renameTab((message as { id: string }).id);
+      } else if (msg.type === 'closeTab' && typeof (message as { id?: unknown }).id === 'string') {
+        this.sessions?.closeTab((message as { id: string }).id);
+      } else if (msg.type === 'sendTabResult') {
+        const m = message as { from?: unknown; to?: unknown };
+        if (typeof m.from === 'string' && typeof m.to === 'string') { this.sessions?.sendResult(m.from, m.to); }
+      } else if (msg.type === 'waitTab' || msg.type === 'unwaitTab') {
+        const m = message as { source?: unknown; target?: unknown };
+        if (typeof m.source === 'string' && typeof m.target === 'string') {
+          if (msg.type === 'waitTab') { this.sessions?.wait(m.source, m.target); } else { this.sessions?.unwait(m.source, m.target); }
+        }
       } else if (msg.type === 'openSessionFiles' && typeof (message as { key?: unknown }).key === 'string') {
         this.sessions?.openFiles((message as { key: string }).key);
       } else if (msg.type === 'openFile' && typeof msg.path === 'string') {

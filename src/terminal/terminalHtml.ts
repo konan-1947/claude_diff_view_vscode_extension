@@ -634,6 +634,8 @@ ${SESSION_LIST_CSS}
   .ft-actions button:hover, .ft-menu-item:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground, rgba(128,128,128,.18)); opacity: 1; }
   .ft-actions button[hidden] { display: none; }
   .ft-mode.active { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)); opacity: 1; }
+  .ft-actions .ft-hunk-nav { height: 22px; margin-left: 0; }
+  .ft-actions .ft-hunk-nav button { height: auto; width: 22px; padding: 0; border: 0; border-radius: 0; opacity: 1; }
   .ft-seen { border-color: var(--vscode-panel-border, rgba(128,128,128,.45)) !important; }
   .ft-menu { position: absolute; right: 8px; top: 30px; z-index: 5; display: flex; flex-direction: column; padding: 4px; border-radius: 8px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, rgba(128,128,128,.35))); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
   .ft-menu[hidden] { display: none; }
@@ -2136,6 +2138,8 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         tabEl: (id) => { const s = sessions.get(id); return s ? s.tab : null; },
         paneEl: (id) => { const s = sessions.get(id); return s ? s.host : null; },
         onActive: onLayoutActive,
+        // A hidden tab's pane got focus back (panel revealed): focus the tab shown instead
+        onStaleFocus: () => focusActive(),
         onPanesLayout,
         onAddButton: (gid, btn) => toggleAgentMenu(btn),
         onTabsButton: (gid, btn) => toggleTabsMenu(gid, btn),
@@ -2377,7 +2381,8 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
 
       function applySessionTitle(sess) {
         updateTabIcon(sess);
-        const title = shortTitle(sess.rawTitle) || sess.defaultTitle;
+        // A name the user gave the tab (Sessions list → Rename) wins over the shell's title
+        const title = sess.userTitle || shortTitle(sess.rawTitle) || sess.defaultTitle;
         if (title === sess.shownTitle) return;
         sess.shownTitle = title;
         const titleEl = sess.tab.querySelector('.tab-title');
@@ -2401,7 +2406,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         vscode.postMessage({ type: 'terminalFocusState', focused });
       }
 
-      function onSessionCreated(id, title, restoring, kind, resume, fork, prompt) {
+      function onSessionCreated(id, title, restoring, kind, resume, fork, prompt, parent) {
         if (kind === 'ompv') {
           // OMP tab: omp's TSP document drawn by the Claude UI app's 'omp' page, in its iframe.
           // Its messages are not uic protocol: onOmpvMessage turns them into the OMP host messages.
@@ -2451,10 +2456,19 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           const tab = buildTabDom(id, label, ICON_CLAWD);
           sessions.set(id, {
             id, kind: 'claude', claude, host, tab, exited: false,
-            defaultTitle: label, shownTitle: label, rawTitle: '',
+            defaultTitle: label, shownTitle: label, rawTitle: '', parent,
           });
           // A restored tab is placed by onRestoreSessions with the rest.
           if (restoring) return;
+          // Sub session (session_spawn): after its parent and the parent's earlier sub sessions,
+          // in the parent's group, opened in the background (the parent keeps focus).
+          const parentGroup = parent ? layout.groups().find((g) => g.tabs.includes(parent)) : undefined;
+          if (parentGroup) {
+            let index = parentGroup.tabs.indexOf(parent) + 1;
+            while (index < parentGroup.tabs.length && sessions.get(parentGroup.tabs[index])?.parent === parent) index++;
+            layout.addTab(id, { gid: parentGroup.id, index, activate: false });
+            return;
+          }
           layout.addTab(id);
           if (focusOnSessionCreated) {
             focusOnSessionCreated = false;
@@ -2624,6 +2638,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           if (sessions.has(snap.id)) continue;
           onSessionCreated(snap.id, snap.title, true, snap.kind, snap.resume, snap.fork);
           const s = sessions.get(snap.id);
+          s.userTitle = snap.userTitle || '';
           if (s.tspFrame) {
             s.tspFrame.post({ type: 'omp', msg: { t: 'reset', snap: snap.tsp || null } });
             if (snap.exited) s.tspFrame.post({ type: 'omp', msg: { t: 'exit', code: snap.exitCode } });
@@ -3077,7 +3092,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
         const msg = e.data;
         if (!msg) return;
         if (msg.type === 'sessionCreated') {
-          onSessionCreated(msg.id, msg.title, false, msg.kind, msg.resume, msg.fork, msg.prompt);
+          onSessionCreated(msg.id, msg.title, false, msg.kind, msg.resume, msg.fork, msg.prompt, msg.parent);
         } else if (msg.type === 'agentAvailability') {
           agentList = msg.agents || [];
           // The menu may already be open (it opens first, availability arrives async).
@@ -3114,6 +3129,7 @@ ${previewScripts.map((src) => `  <script nonce="${nonce}" src="${src}"></script>
           if (!s) return;
           s.rawTitle = msg.title || '';
           if (msg.title) s.defaultTitle = msg.title;
+          s.userTitle = msg.user || '';
           applySessionTitle(s);
         } else if (msg.type === 'exit') {
           const s = sessions.get(msg.id);

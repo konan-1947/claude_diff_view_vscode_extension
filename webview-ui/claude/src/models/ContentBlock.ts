@@ -97,6 +97,18 @@ export interface LLMErrorBlock {
   message: string;
 }
 
+/**
+ * The result of another tab, sent by the extension (Sessions list: "Send result to…", a drop of a
+ * card, a finished tab another one was waiting for): `<tab-result from="…" reason="…">…</tab-result>`.
+ */
+export interface TabResultBlock {
+  type: 'tab_result';
+  from: string;
+  /** 'send' (the user sent it) or 'watch' (this tab was waiting for that one to finish) */
+  reason: string;
+  text: string;
+}
+
 export interface SlashCommandResultBlock {
   type: 'slash_command_result';
   result: string;
@@ -149,6 +161,7 @@ export type ContentBlockType =
   | OpenedFileBlock
   | DiagnosticsBlock
   | SlashCommandResultBlock
+  | TabResultBlock
   | UsageReportBlock
   | BashBlock
   | ToolUseContentBlock

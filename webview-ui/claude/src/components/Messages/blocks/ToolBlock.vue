@@ -26,6 +26,7 @@ import BashOutputTool from './tools/BashOutput.vue';
 import ExitPlanModeTool from './tools/ExitPlanMode.vue';
 import KillShellTool from './tools/KillShell.vue';
 import McpTool from './tools/McpTool.vue';
+import SubSessionTool from './tools/SubSession.vue';
 import MultiEditTool from './tools/MultiEdit.vue';
 import NotebookEditTool from './tools/NotebookEdit.vue';
 import SlashCommandTool from './tools/SlashCommand.vue';
@@ -69,6 +70,11 @@ const toolUse = computed(() => {
 // Pick the component based on the tool name
 const toolComponent = computed(() => {
   const name = props.block.name;
+
+  // Sub session (the extension's own `tabs` server)
+  if (name === 'mcp__tabs__session_spawn') {
+    return SubSessionTool;
+  }
 
   // MCP tool match (starts with mcp__)
   if (name.startsWith('mcp__')) {

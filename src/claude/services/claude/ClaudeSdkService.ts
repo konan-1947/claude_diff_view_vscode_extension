@@ -23,6 +23,7 @@ import { AsyncStream } from './transport';
 import { loadClaudeSdk } from '../../sdkLoader';
 import { describeMissingCli, locateClaudeCli } from '../../cliLocator';
 import { fileCheckpointingEnabled } from './configValues';
+import { z } from 'zod';
 
 // SDK type imports
 import type {
@@ -81,6 +82,39 @@ export interface SdkQueryParams {
     resumeSessionAt?: string;
     /** With `resume`: continue in a new session id (the original stays untouched) */
     forkSession?: boolean;
+    /** The uic channel this query serves (its tab owns it), for the `tabs` tools */
+    channelId?: string;
+}
+
+/**
+ * `session_spawn` (tool of the in-process `tabs` MCP server): opens a Claude UI tab that runs
+ * `prompt` as its first message, next to the tab of `channelId`, and resolves with that tab's
+ * final answer once its first turn ends (src/sessions/subSessions.ts).
+ */
+export type SubSessionSpawner = (request: {
+    channelId: string;
+    title: string;
+    prompt: string;
+    signal?: AbortSignal;
+}) => Promise<{ text: string; isError?: boolean }>;
+
+/**
+ * The `tabs` tools of Claude UI sessions (src/sessions/subSessions.ts). A sub session's tab gets
+ * `send_to_parent` / `call_parent`; any other tab `session_spawn` / `read_sub_sessions`, plus a
+ * UserPromptSubmit note about unread messages from its sub sessions. The methods taking a
+ * channel throw an Error whose message is the tool's error text.
+ */
+export interface SubSessionHost {
+    spawn: SubSessionSpawner;
+    isSubSession(channelId: string): boolean;
+    /** Leaves `text` in the parent's mailbox (the parent is not started) */
+    sendToParent(channelId: string, text: string): string;
+    /** Sends `text` into the parent's chat (the parent runs a turn, or queues it) */
+    callParent(channelId: string, text: string): string;
+    /** Unread messages of the channel's tab, dropped once read */
+    readInbox(channelId: string, from?: string): string;
+    /** One line for the next user prompt when new messages came, else undefined */
+    promptNote(channelId: string): string | undefined;
 }
 
 /** How to start the `claude` CLI for a subcommand (`claude plugin list`, `claude auth login`) */
@@ -142,6 +176,9 @@ export interface IClaudeSdkService {
      */
     setAfterFileWrite(callback: ((filePath: string) => void) | undefined): void;
 
+    /** Gives every Claude UI session the `tabs` tools (undefined: no such tools) */
+    setSubSessions(host: SubSessionHost | undefined): void;
+
     /** The CLI the SDK runs, to start it directly for a subcommand */
     getCliInvocation(): Promise<CliInvocation>;
 }
@@ -194,6 +231,7 @@ export class ClaudeSdkService implements IClaudeSdkService {
 
     private beforeFileWrite?: BeforeFileWrite;
     private afterFileWrite?: (filePath: string) => void;
+    private subSessions?: SubSessionHost;
 
     constructor(
         private readonly context: vscode.ExtensionContext,
@@ -208,7 +246,7 @@ export class ClaudeSdkService implements IClaudeSdkService {
      * Query Claude through the SDK
      */
     async query(params: SdkQueryParams): Promise<Query> {
-        const { inputStream, resume, canUseTool, model, cwd, permissionMode, thinking, effort, onStderrError, additionalDirectories, resumeSessionAt, forkSession } = params;
+        const { inputStream, resume, canUseTool, model, cwd, permissionMode, thinking, effort, onStderrError, additionalDirectories, resumeSessionAt, forkSession, channelId } = params;
 
         this.logService.info('========================================');
         this.logService.info('ClaudeSdkService.query() called');
@@ -372,6 +410,21 @@ export class ClaudeSdkService implements IClaudeSdkService {
                         this.notifyAfterWrite(input);
                         return { continue: true };
                     }]
+                }] as HookCallbackMatcher[],
+                // UserPromptSubmit: tell a parent tab its sub sessions left messages (one line;
+                // it reads them with read_sub_sessions if it wants)
+                UserPromptSubmit: [{
+                    hooks: [async (input) => {
+                        const host = this.subSessions;
+                        const prompt = 'prompt' in input && typeof input.prompt === 'string' ? input.prompt : '';
+                        if (!host || !channelId || prompt.trimStart().startsWith('<tab-result')) {
+                            return { continue: true };
+                        }
+                        const note = host.promptNote(channelId);
+                        return note
+                            ? { continue: true, hookSpecificOutput: { hookEventName: 'UserPromptSubmit' as const, additionalContext: note } }
+                            : { continue: true };
+                    }]
                 }] as HookCallbackMatcher[]
             },
 
@@ -411,7 +464,11 @@ export class ClaudeSdkService implements IClaudeSdkService {
 
         try {
             // Call the SDK query() function
-            const { query } = await loadClaudeSdk();
+            const sdk = await loadClaudeSdk();
+            const { query } = sdk;
+            if (this.subSessions && channelId) {
+                options.mcpServers = { ...options.mcpServers, tabs: this.tabsServer(sdk, channelId, this.subSessions) };
+            }
 
             this.logService.info(`  - Options: [configured: ${Object.keys(options).join(', ')}]`);
 
@@ -642,6 +699,76 @@ export class ClaudeSdkService implements IClaudeSdkService {
 
     setAfterFileWrite(callback: ((filePath: string) => void) | undefined): void {
         this.afterFileWrite = callback;
+    }
+
+    setSubSessions(host: SubSessionHost | undefined): void {
+        this.subSessions = host;
+    }
+
+    /**
+     * The in-process `tabs` MCP server of one session: `session_spawn`, a sub session in its own
+     * Claude UI tab. The call waits for the sub session's first turn (as an Agent call waits for its
+     * subagent); MCP tool calls have no timeout by default.
+     */
+    private tabsServer(sdk: typeof import('@anthropic-ai/claude-agent-sdk'), channelId: string, host: SubSessionHost) {
+        const run = (fn: () => string) => {
+            try {
+                return { content: [{ type: 'text' as const, text: fn() }] };
+            } catch (error) {
+                return { content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }], isError: true };
+            }
+        };
+        if (host.isSubSession(channelId)) {
+            const sendTool = sdk.tool(
+                'send_to_parent',
+                'You are a sub session: another Claude UI tab (your parent) started you. Leave a message in your '
+                + 'parent\'s mailbox WITHOUT starting it: a result, a finding or a note it may need later. The parent '
+                + 'reads it when it next works (it is told it has unread messages). Use it when the user asks you to '
+                + 'report to the parent, or when you finished something the parent asked for.',
+                { text: z.string().describe('The message, complete on its own: the parent does not see this conversation') },
+                async (args) => run(() => host.sendToParent(channelId, args.text)),
+            );
+            const callTool = sdk.tool(
+                'call_parent',
+                'You are a sub session: another Claude UI tab (your parent) started you. Send a message into your '
+                + 'parent\'s chat AND start it: it runs a turn now (or right after the one it is running). Costs a '
+                + 'turn of the parent: use it ONLY when the user asks you to call the parent, or when the parent must '
+                + 'act now; otherwise use send_to_parent.',
+                { text: z.string().describe('The message, complete on its own: the parent does not see this conversation') },
+                async (args) => run(() => host.callParent(channelId, args.text)),
+            );
+            return sdk.createSdkMcpServer({ name: 'tabs', version: '1.0.0', tools: [sendTool, callTool] });
+        }
+        const readTool = sdk.tool(
+            'read_sub_sessions',
+            'Read the unread messages your sub sessions (tabs you started with session_spawn) left you with '
+            + 'send_to_parent. Messages are removed once read.',
+            { from: z.string().optional().describe('Only the messages of the sub session with this tab title') },
+            async (args) => run(() => host.readInbox(channelId, args.from)),
+        );
+        const spawn = host.spawn;
+        const spawnTool = sdk.tool(
+            'session_spawn',
+            'Start a sub session: a separate Claude Code conversation in its own Claude UI tab, shown to the user '
+            + 'next to this tab, where they can watch it and talk to it. Use it ONLY when the user asks for a sub '
+            + 'session (or a separate tab / session) instead of a subagent; otherwise delegate with the Agent tool as usual. '
+            + 'The sub session does not see this conversation: the prompt must be self-contained. Several calls in one '
+            + 'message run in parallel. The call returns the sub session\'s final answer when its first turn ends.',
+            {
+                title: z.string().describe('Short tab title (3-6 words) saying what the sub session does'),
+                prompt: z.string().describe('The task, complete and self-contained: the sub session starts with no context'),
+            },
+            async (args, extra) => {
+                const signal = (extra as { signal?: AbortSignal } | undefined)?.signal;
+                try {
+                    const result = await spawn({ channelId, title: args.title, prompt: args.prompt, signal });
+                    return { content: [{ type: 'text', text: result.text }], isError: result.isError };
+                } catch (error) {
+                    return { content: [{ type: 'text', text: `Could not start the sub session: ${error instanceof Error ? error.message : String(error)}` }], isError: true };
+                }
+            },
+        );
+        return sdk.createSdkMcpServer({ name: 'tabs', version: '1.0.0', tools: [spawnTool, readTool] });
     }
 
     async getCliInvocation(): Promise<CliInvocation> {

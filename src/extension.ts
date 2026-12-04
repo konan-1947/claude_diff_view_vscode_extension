@@ -3,6 +3,11 @@ import { DiffManager } from './diff/diffManager';
 import { UNKNOWN_SESSION, claudeSessionKey } from './diff/attributionLedger';
 import { getAgentModeStyle } from './util/agentModeStyle';
 import { SessionMonitor } from './sessions/sessionMonitor';
+import { SubSessionBroker } from './sessions/subSessions';
+import { renameTabInteractive } from './sessions/tabActions';
+import { TabLinks } from './sessions/tabLinks';
+import { SessionRecaps } from './sessions/sessionRecap';
+import { SessionTitles } from './sessions/sessionTitle';
 import { ClaudeProcessSource } from './sessions/claudeProcessSource';
 import { groupPendingBySession } from './sessions/sessionGroups';
 import { buildSessionRows } from './sessions/sessionRows';
@@ -104,6 +109,8 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   let activeRunner: IAiRunner | undefined;
   let agentModePanel: vscode.WebviewPanel | undefined;
   let agentModeTerminal: TerminalPanelProvider | undefined;
+  // Links between tabs (Sessions list: send a result, wait for a tab); made once the monitor exists
+  let tabLinks: TabLinks | undefined;
   let agentModeTabsState: AgentModeTabsState | undefined;
   // Explorer only follows the active text editor, and agent mode hides those,
   // so select the file there explicitly and then hand focus back to the agent.
@@ -138,7 +145,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
     (metadata) => (watchActive() ? groupPendingBySession(metadata, diffManager, sessionMonitor) : undefined),
     (key) => { diffManager.markSeen(diffManager.pendingFilesOf(key)); },
     {
-      rows: (metadata) => buildSessionRows(sessionMonitor, diffManager, metadata, terminalSessions.layout),
+      rows: (metadata) => buildSessionRows(sessionMonitor, diffManager, metadata, terminalSessions.layout, tabLinks && ((id) => tabLinks!.waitsFor(id))),
       isWatch: () => watchActive(),
       currentTabId: () => terminalSessions.activeId,
       focusTab: (tabId) => {
@@ -146,6 +153,11 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
         agentModePanel?.reveal(undefined, false);
       },
       openFiles: (key) => { void agentModeTerminal?.openSessionFiles(key); },
+      renameTab: (tabId) => { void renameTabInteractive(terminalSessions, tabId); },
+      closeTab: (tabId) => terminalSessions.close(tabId),
+      sendResult: (from, to) => { tabLinks?.sendResult(from, to); },
+      wait: (source, target) => { tabLinks?.wait(source, target); },
+      unwait: (source, target) => { tabLinks?.unwait(source, target); },
     },
   );
   context.subscriptions.push(
@@ -271,12 +283,23 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       return diffManager.snapshotBefore(filePath);
     },
     (filePath) => diffManager.notifyPendingContentChanged(filePath),
+    // The tabs tools: session_spawn (a sub session in its own Claude UI tab) and the sub sessions'
+    // mailbox (send_to_parent / call_parent / read_sub_sessions), src/sessions/subSessions.ts
+    (webViews) => {
+      const broker = new SubSessionBroker(terminalSessions, webViews, context.workspaceState);
+      context.subscriptions.push(broker);
+      return broker;
+    },
   );
   context.subscriptions.push(
     claudeUi,
     claudeUi.webViews.onTabRequest((request) => {
       if (request.kind === 'rename' && request.title !== undefined) {
-        terminalSessions.setClaudeTitle(request.tabId, request.title);
+        // A sub session keeps the title Claude gave it (session_spawn), not its first prompt
+        // nor does a tab the user renamed
+        if (!terminalSessions.parentOf(request.tabId) && !terminalSessions.userTitleOf(request.tabId)) {
+          terminalSessions.setClaudeTitle(request.tabId, request.title);
+        }
       } else if (request.kind === 'new') {
         terminalSessions.createClaude(80, 24, undefined, {
           forkOf: request.forkOf,
@@ -304,11 +327,17 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
   // Sessions menu + Agent mode kiểu Watch: what each agent tab is doing, who wrote which file,
   // and when a session's changes count as seen (a message sent while it was idle).
   const sessionMonitor = new SessionMonitor(terminalSessions);
+  tabLinks = new TabLinks(terminalSessions, claudeUi.webViews, sessionMonitor, diffManager);
+  context.subscriptions.push(tabLinks, tabLinks.onDidChange(() => agentChangesPanel.scheduleRefresh()));
   diffManager.setAttributionResolvers(() => sessionMonitor.implicitWriter(), (key) => sessionMonitor.turnOf(key));
   context.subscriptions.push(
     sessionMonitor,
     claudeUi.webViews.onTabActivity(({ tabId, dir, message }) => sessionMonitor.onClaudeUi(tabId, dir, message)),
     new ClaudeProcessSource(sessionMonitor, terminalSessions, (filePath, key, at) => diffManager.reattributeWrite(filePath, key, at)),
+    // Idle line of a session card: the CLI's /recap of the turn that just ended
+    new SessionRecaps(sessionMonitor, context.extensionPath, debugLog),
+    // Claude UI tab name: Haiku's title for the first prompt, as the TUI names its sessions
+    new SessionTitles(sessionMonitor, terminalSessions, context.extensionPath, debugLog),
     diffManager.onDidChangeAttribution(() => agentChangesPanel.scheduleRefresh()),
     sessionMonitor.onDidChange(() => agentChangesPanel.scheduleRefresh()),
     terminalSessions.onActiveChanged(() => agentChangesPanel.scheduleRefresh()),
@@ -317,7 +346,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       diffManager.markSeen(diffManager.pendingFilesWrittenBefore(key, at));
     }),
   );
-  const terminalPanel = new TerminalPanelProvider(context, diffManager, terminalSessions, claudeUi, sessionMonitor);
+  const terminalPanel = new TerminalPanelProvider(context, diffManager, terminalSessions, claudeUi, sessionMonitor, tabLinks);
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
       TerminalPanelProvider.viewType,
@@ -395,7 +424,7 @@ async function activateExtension(context: vscode.ExtensionContext): Promise<void
       return;
     }
 
-    const terminal = new TerminalPanelProvider(context, diffManager, terminalSessions, claudeUi, sessionMonitor);
+    const terminal = new TerminalPanelProvider(context, diffManager, terminalSessions, claudeUi, sessionMonitor, tabLinks);
     const panel = terminal.openWebviewPanel();
     agentModeTerminal = terminal;
     agentModePanel = panel;

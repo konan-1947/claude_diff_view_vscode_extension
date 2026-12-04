@@ -1112,6 +1112,22 @@ export interface SaveAttachmentResponse {
     path: string;
 }
 
+/**
+ * Read a local image named by a markdown image in a chat message: the iframe
+ * runs from srcdoc, so a file path (absolute, ~, file:// or relative to the
+ * workspace) cannot load there and comes back as a data: URL
+ */
+export interface ReadImageRequest {
+    type: "read_image_request";
+    path: string;
+}
+
+export interface ReadImageResponse {
+    type: "read_image_response";
+    /** undefined: not an image, missing, or too large */
+    dataUrl?: string;
+}
+
 export interface StatPathResponse {
     type: "stat_path_response";
     entries: Array<{
@@ -1566,6 +1582,7 @@ export type WebViewRequest =
     | OpenURLRequest
     | StatPathRequest
     | SaveAttachmentRequest
+    | ReadImageRequest
     | OpenConfigFileRequest
     | OpenConfigFileRequest
     | OpenClaudeInTerminalRequest
@@ -1634,6 +1651,7 @@ export type WebViewRequestResponse =
     | OpenURLResponse
     | StatPathResponse
     | SaveAttachmentResponse
+    | ReadImageResponse
     | OpenConfigFileResponse
     | OpenConfigFileResponse
     | OpenClaudeInTerminalResponse

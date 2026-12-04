@@ -33,6 +33,8 @@ interface Tracked {
   since: number;
   activity: string;
   lastText: string;
+  /** The last answer as written (lastText is cut for the row), for "Send result to…". */
+  lastRaw: string;
   /** What the turn is about, in the agent's own words (see `assistantContent`). */
   todo?: string;
   narration?: string;
@@ -43,6 +45,17 @@ interface Tracked {
   history: string[];
   /** OMP: omp said "working" before any user message was seen. */
   pendingWork?: NodeJS.Timeout;
+  /** The `claude` conversation behind it (Claude UI, terminal, outside), for `/recap`. */
+  claude?: ClaudeConversation;
+  /** `/recap` of the last finished turn (sessionRecap.ts): the idle line, in place of the last text. */
+  recap?: string;
+}
+
+export interface ClaudeConversation {
+  sessionId: string;
+  cwd: string;
+  /** Model of its last answer: a recap with another model would not hit the prompt cache. */
+  model?: string;
 }
 
 export interface SeenSignal {
@@ -57,6 +70,9 @@ export class SessionMonitor implements vscode.Disposable {
   private readonly _onDidChange = new vscode.EventEmitter<void>();
   readonly onDidChange = this._onDidChange.event;
   private readonly changedSoon = coalesce(() => this._onDidChange.fire(), 150, 500);
+  private readonly _onTurnEnd = new vscode.EventEmitter<SessionKey>();
+  /** A session finished a turn (or ended): what tabs waiting for it are told (tabLinks.ts). */
+  readonly onTurnEnd = this._onTurnEnd.event;
   private readonly _onSeen = new vscode.EventEmitter<SeenSignal>();
   /** A user message started a new turn (sent while the session was idle). */
   readonly onSeen = this._onSeen.event;
@@ -67,7 +83,11 @@ export class SessionMonitor implements vscode.Disposable {
       tabs.onOmpState(({ id, state }) => this.onOmpState(id, state)),
       tabs.onExit(({ id }) => {
         const t = this.tracked.get(id);
-        if (t) { t.exited = true; t.busy = false; t.needs = undefined; this.touch(t); }
+        if (t) {
+          const wasBusy = t.busy;
+          t.exited = true; t.busy = false; t.needs = undefined; this.touch(t);
+          if (wasBusy) { this._onTurnEnd.fire(t.key); }
+        }
       }),
       tabs.onClosed((id) => {
         const t = this.tracked.get(id);
@@ -89,14 +109,50 @@ export class SessionMonitor implements vscode.Disposable {
     this.changedSoon.dispose();
     this._onDidChange.dispose();
     this._onSeen.dispose();
+    this._onTurnEnd.dispose();
+  }
+
+  /** The session's last answer, whole (empty before it said anything). */
+  lastAnswer(key: SessionKey): string {
+    const t = this.tracked.get(key);
+    return t ? (t.lastRaw || t.lastText) : '';
+  }
+
+  /** What the row shows for a session: busy or not. */
+  isBusy(key: SessionKey): boolean {
+    return this.tracked.get(key)?.busy ?? false;
   }
 
   // ---- queries ----
+
+  /** What `/recap` needs for a session that just finished turn `turn` (undefined: no claude conversation). */
+  recapTarget(key: SessionKey): (ClaudeConversation & { turn: number }) | undefined {
+    const t = this.tracked.get(key);
+    return t?.claude && !t.busy && !t.error ? { ...t.claude, turn: t.turn } : undefined;
+  }
+
+  /** The recap of turn `turn`, kept only if the session is still idle on that turn. */
+  setRecap(key: SessionKey, turn: number, text: string): void {
+    const t = this.tracked.get(key);
+    if (!t || t.busy || t.turn !== turn || !text.trim() || t.recap === text) { return; }
+    t.recap = text.trim();
+    this.touch(t);
+  }
+
+  /** The `claude` conversation behind a session (merged: a later call may only add the model). */
+  setClaudeConversation(t: Tracked, conv: Partial<ClaudeConversation>): void {
+    const sessionId = conv.sessionId ?? t.claude?.sessionId;
+    const cwd = conv.cwd ?? t.claude?.cwd;
+    if (!sessionId || !cwd) { return; }
+    const model = conv.model && conv.model !== '<synthetic>' ? conv.model : (sessionId === t.claude?.sessionId ? t.claude?.model : undefined);
+    t.claude = { sessionId, cwd, model };
+  }
 
   /** Every chat tab (even before it did anything), then `claude` in terminal tabs, then the rest; tab order. */
   rows(): SessionRow[] {
     const tabs = this.tabs.tabs();
     const titles = new Map(tabs.map((tab) => [tab.id, tab.title]));
+    const parents = new Map(tabs.map((tab) => [tab.id, tab.parentId]));
     const ordered: Tracked[] = [];
     for (const tab of tabs) {
       if (tab.kind === 'claude' || tab.kind === 'ompv') {
@@ -116,9 +172,10 @@ export class SessionMonitor implements vscode.Disposable {
         tabId: t.tabId,
         kind: t.kind,
         label: (t.tabId && titles.get(t.tabId)) || t.label,
+        parentKey: t.tabId ? parents.get(t.tabId) : undefined,
         state: this.stateOf(t),
         since: t.since,
-        activity: t.needs ?? (t.busy ? this.meaning(t) : t.error ?? t.lastText) ?? '',
+        activity: t.needs ?? (t.busy ? this.meaning(t) : t.error ?? (t.recap || t.lastText)) ?? '',
         subagents: [...t.subagents.values()],
         history: [...t.history],
       });
@@ -157,7 +214,7 @@ export class SessionMonitor implements vscode.Disposable {
     if (!t) {
       t = {
         key, kind, tabId, label, busy: false, exited: false, since: Date.now(),
-        activity: '', lastText: '', turn: 0, subagents: new Map(), unseen: false, history: [],
+        activity: '', lastText: '', lastRaw: '', turn: 0, subagents: new Map(), unseen: false, history: [],
       };
       this.tracked.set(key, t);
       this.changedSoon.schedule();
@@ -183,7 +240,8 @@ export class SessionMonitor implements vscode.Disposable {
     if (wasIdle) {
       t.turn++;
       t.since = at;
-      t.activity = 'Thinking';
+      t.recap = undefined;
+      t.activity = '';
       t.narration = undefined;
       t.toolDescription = undefined;
       this._onSeen.fire({ key: t.key, at });
@@ -198,6 +256,7 @@ export class SessionMonitor implements vscode.Disposable {
       t.turn++;
       t.since = Date.now();
       t.unseen = false;
+      t.recap = undefined;
     }
   }
 
@@ -223,7 +282,7 @@ export class SessionMonitor implements vscode.Disposable {
     t.busy = false;
     t.needs = undefined;
     t.error = error;
-    if (lastText) { t.lastText = plainBlock(lastText); }
+    if (lastText) { t.lastText = plainBlock(lastText); t.lastRaw = lastText; }
     t.narration = undefined;
     t.toolDescription = undefined;
     if (wasBusy) {
@@ -231,6 +290,7 @@ export class SessionMonitor implements vscode.Disposable {
       t.unseen = !t.tabId || this.tabs.activeId !== t.tabId;
     }
     this.touch(t);
+    if (wasBusy) { this._onTurnEnd.fire(t.key); }
   }
 
   /**
@@ -248,6 +308,7 @@ export class SessionMonitor implements vscode.Disposable {
     for (const block of content) {
       if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
         t.lastText = plainBlock(block.text);
+        t.lastRaw = block.text;
         if (live) { t.narration = firstSentence(block.text); }
       } else if (block?.type === 'tool_use' && live) {
         const name = String(block.name ?? '');
@@ -286,6 +347,8 @@ export class SessionMonitor implements vscode.Disposable {
     const type = message?.type;
     if (dir === 'in') {
       if (type === 'io_message' && message.message?.type === 'user') {
+        // Another tab's result sent here from the Sessions list is not the user moving on
+        if (isTabResult(message.message.message?.content)) { this.working(this.track(tabId, 'claude', '', tabId)); this.touch(this.track(tabId, 'claude', '', tabId)); return; }
         this.userMessage(this.track(tabId, 'claude', '', tabId));
       } else if (type === 'response') {
         const t = this.tracked.get(tabId);
@@ -312,12 +375,19 @@ export class SessionMonitor implements vscode.Disposable {
     const m = message.message;
     if (!m || typeof m !== 'object' || m.type === 'stream_event') { return; }
     if (m.type === 'assistant' && !m.parent_tool_use_id) {
-      this.assistantContent(this.track(tabId, 'claude', '', tabId), m.message?.content);
+      const t = this.track(tabId, 'claude', '', tabId);
+      if (typeof m.message?.model === 'string') { this.setClaudeConversation(t, { model: m.message.model }); }
+      this.assistantContent(t, m.message?.content);
     } else if (m.type === 'result') {
       const t = this.track(tabId, 'claude', '', tabId);
       const failed = m.is_error === true || (typeof m.subtype === 'string' && m.subtype.startsWith('error'));
+      if (!failed && typeof m.result === 'string' && m.result.trim()) { t.lastRaw = m.result; }
       this.turnEnd(t, undefined, failed ? firstLine(String(m.result ?? m.subtype ?? 'Error')) : undefined);
     } else if (m.type === 'system') {
+      if (m.subtype === 'init' && typeof m.session_id === 'string' && typeof m.cwd === 'string') {
+        this.setClaudeConversation(this.track(tabId, 'claude', '', tabId), { sessionId: m.session_id, cwd: m.cwd, model: typeof m.model === 'string' ? m.model : undefined });
+        return;
+      }
       const t = this.tracked.get(tabId);
       if (!t || typeof m.task_id !== 'string') { return; }
       if (m.subtype === 'task_started') {
@@ -358,6 +428,14 @@ export class SessionMonitor implements vscode.Disposable {
       this.turnEnd(t, undefined);
     }
   }
+}
+
+/** A user message that is another tab's result (`<tab-result …>`, src/sessions/tabLinks.ts). */
+function isTabResult(content: unknown): boolean {
+  const text = typeof content === 'string'
+    ? content
+    : Array.isArray(content) ? String(content.find((b: any) => b?.type === 'text')?.text ?? '') : '';
+  return text.trimStart().startsWith('<tab-result');
 }
 
 // ---- formatting ----
@@ -423,6 +501,7 @@ export function toolLabel(name: string, input: unknown): string {
     case 'WebFetch': arg = str(i.url); break;
     case 'WebSearch': arg = str(i.query); break;
     case 'Agent': case 'Task': arg = str(i.description); break;
+    case 'mcp__tabs__session_spawn': return firstLine(`Sub session(${str(i.title)})`).slice(0, 120);
     default: arg = file ? baseName(file) : str(i.description);
   }
   // The CLI's own tool line: `Edit(diffManager.ts)`, `Bash(npm run compile)`.

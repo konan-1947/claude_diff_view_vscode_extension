@@ -11,6 +11,7 @@ import type {
   DiagnosticsBlock,
   DiagnosticsEntry,
   SlashCommandResultBlock,
+  TabResultBlock,
   BashBlock,
   ToolResultBlock,
   ToolUseContentBlock,
@@ -79,6 +80,11 @@ function parseBlock(raw: any): ContentBlockType[] {
 }
 
 function parseTextBlock(text: string): ContentBlockType[] {
+  const tabResult = /^\s*<tab-result from="([^"]*)"(?: reason="([^"]*)")?>\n?([\s\S]*?)\n?<\/tab-result>\s*$/.exec(text);
+  if (tabResult) {
+    return [{ type: 'tab_result', from: unescapeAttr(tabResult[1]), reason: tabResult[2] || 'send', text: tabResult[3] } satisfies TabResultBlock];
+  }
+
   if (INTERRUPT_MESSAGES[text]) {
     return [
       {
@@ -237,6 +243,10 @@ function parseOpenedFile(text: string): OpenedFileBlock | undefined {
     filePath,
     label,
   };
+}
+
+function unescapeAttr(value: string): string {
+  return value.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
 
 function parseSlashCommandResult(text: string): SlashCommandResultBlock | undefined {

@@ -46,6 +46,8 @@ import type {
     StatPathResponse,
     SaveAttachmentRequest,
     SaveAttachmentResponse,
+    ReadImageRequest,
+    ReadImageResponse,
     OpenContentRequest,
     OpenContentResponse,
     OpenURLRequest,
@@ -857,6 +859,42 @@ export async function handleSaveAttachment(
     const target = path.join(dir, name);
     await fs.promises.writeFile(target, Buffer.from(String(request.data || ''), 'base64'));
     return { type: "save_attachment_response", path: target };
+}
+
+const IMAGE_MIME: Record<string, string> = {
+    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+    '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.ico': 'image/x-icon',
+    '.avif': 'image/avif',
+};
+const MAX_INLINE_IMAGE_BYTES = 20 * 1024 * 1024;
+
+/**
+ * A local image named by a markdown image in a chat message, as a data: URL
+ * (the iframe runs from srcdoc and cannot load file paths). Image types only.
+ */
+export async function handleReadImage(
+    request: ReadImageRequest,
+    context: HandlerContext
+): Promise<ReadImageResponse> {
+    let raw = String(request.path || '').trim();
+    if (!raw) return { type: "read_image_response" };
+    try {
+        if (/^file:/i.test(raw)) raw = vscode.Uri.parse(raw).fsPath;
+        else raw = decodeURI(raw);
+    } catch { /* keep raw */ }
+    if (raw === '~' || raw.startsWith('~/') || raw.startsWith('~\\')) raw = path.join(os.homedir(), raw.slice(1));
+    const cwd = context.workspaceService.getDefaultWorkspaceFolder()?.uri.fsPath || process.cwd();
+    const absolute = path.isAbsolute(raw) ? raw : path.resolve(cwd, raw);
+    const mime = IMAGE_MIME[path.extname(absolute).toLowerCase()];
+    if (!mime) return { type: "read_image_response" };
+    try {
+        const stat = await fs.promises.stat(absolute);
+        if (!stat.isFile() || stat.size > MAX_INLINE_IMAGE_BYTES) return { type: "read_image_response" };
+        const data = await fs.promises.readFile(absolute);
+        return { type: "read_image_response", dataUrl: `data:${mime};base64,${data.toString('base64')}` };
+    } catch {
+        return { type: "read_image_response" };
+    }
 }
 
 /**

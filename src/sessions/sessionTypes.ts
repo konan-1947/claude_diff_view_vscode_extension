@@ -30,6 +30,12 @@ export interface SessionRow {
   subagents: string[];
   /** Latest activities, newest last (line 2's tooltip). */
   history: string[];
+  /** Sub session (session_spawn): the key of the tab that started it. */
+  parentKey?: string;
+  /** Tabs this one waits for (their keys): their result comes here when they finish (tabLinks.ts). */
+  waitsFor?: string[];
+  /** Running sub sessions of this tab (their titles), filled in by buildSessionRows. */
+  subSessions?: string[];
   /** Line 3 (pending files attributed to this session), filled in by the panel. */
   files?: number;
   /** The pending files themselves (path and diff stats), listed under the row when it is opened. */

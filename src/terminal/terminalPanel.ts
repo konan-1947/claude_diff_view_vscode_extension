@@ -43,6 +43,8 @@ import {
   ThemePreset,
 } from './terminalTypes';
 import { THEME_PRESET_IDS } from './terminalThemes';
+import { renameTabInteractive } from '../sessions/tabActions';
+import type { TabLinks } from '../sessions/tabLinks';
 
 const SETTINGS_KEY = 'ai-cli-diff-view.terminal.settings';
 const CLAUDE_UI_APPEARANCE_KEY = 'ai-cli-diff-view.claudeUi.appearance';
@@ -102,6 +104,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     private readonly sessions: TerminalSessionStore,
     private readonly claudeUi?: ClaudeUiBackend,
     private readonly sessionMonitor?: SessionMonitor,
+    private readonly tabLinks?: TabLinks,
   ) {
     this.sessionSubsExtra.push(
       diffManager.onDidChangeDiffs(() => { for (const p of this.openFileTabs) { this.scheduleFileTab(p); } }),
@@ -120,15 +123,16 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
         diffManager.onDidChangeAttribution(() => this.sessionsSoon.schedule()),
         diffManager.onDidChangeDiffs(() => this.sessionsSoon.schedule()),
       );
+      if (tabLinks) { this.sessionSubsExtra.push(tabLinks.onDidChange(() => this.sessionsSoon.schedule())); }
     }
     this.sessionSubs = [
-      sessions.onCreated(({ id, title, kind, resume, fork, prompt }) =>
-        this.postSession({ type: 'sessionCreated', id, title, kind, resume, fork, prompt })),
+      sessions.onCreated(({ id, title, kind, resume, fork, prompt, parent }) =>
+        this.postSession({ type: 'sessionCreated', id, title, kind, resume, fork, prompt, parent })),
       sessions.onClosed((id) => this.postSession({ type: 'sessionClosed', id })),
       sessions.onData(({ id, data }) => this.postSession({ type: 'data', id, data })),
       sessions.onExit(({ id, code }) => this.postSession({ type: 'exit', id, code })),
       sessions.onError(({ id, message }) => this.postSession({ type: 'error', id, message })),
-      sessions.onTitle(({ id, title }) => this.postSession({ type: 'sessionTitleChanged', id, title })),
+      sessions.onTitle(({ id, title, user }) => this.postSession({ type: 'sessionTitleChanged', id, title, user: user ?? '' })),
       sessions.onActivate((id) => this.postSession({ type: 'activateSession', id })),
       sessions.onTsp(({ id, msg }) => this.postSession({ type: 'tsp', id, msg })),
     ];
@@ -822,6 +826,21 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
         case 'markSessionSeen':
           this.diffManager.markSeen(this.diffManager.pendingFilesOf(msg.key));
           return;
+        case 'renameTab':
+          void renameTabInteractive(this.sessions, msg.id);
+          return;
+        case 'closeTab':
+          this.sessions.close(msg.id);
+          return;
+        case 'sendTabResult':
+          this.tabLinks?.sendResult(msg.from, msg.to);
+          return;
+        case 'waitTab':
+          this.tabLinks?.wait(msg.source, msg.target);
+          return;
+        case 'unwaitTab':
+          this.tabLinks?.unwait(msg.source, msg.target);
+          return;
         case 'layout':
           this.sessions.layout = msg.layout;
           return;
@@ -1010,7 +1029,7 @@ export class TerminalPanelProvider implements vscode.WebviewViewProvider {
     const generation = ++this.sessionsGeneration;
     const metadata = await this.diffManager.getDiffPreviewMetadata();
     if (generation !== this.sessionsGeneration || !this.webview) { return; }
-    const rows = buildSessionRows(this.sessionMonitor, this.diffManager, metadata, this.sessions.layout);
+    const rows = buildSessionRows(this.sessionMonitor, this.diffManager, metadata, this.sessions.layout, this.tabLinks && ((id) => this.tabLinks!.waitsFor(id)));
     const iconBase = this.webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'file-icons')).toString() + '/';
     const html = renderSessionList(rows, { watch: this.isWatch(), currentTabId: this.sessions.activeId, iconBase });
     this.post({ type: 'sessions', rows, html });

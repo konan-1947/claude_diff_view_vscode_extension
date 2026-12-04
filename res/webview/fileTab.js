@@ -90,6 +90,18 @@
     var modeSource = button('ft-mode', 'Source', 'Edit the file');
     var modeDiff = button('ft-mode', 'Diff', 'Show the pending changes');
     var seen = button('ft-seen', 'Mark seen', 'Count the changes in this file as seen');
+    // ↑ n / N ↓ through the change blocks of the diff (the aggregate diff's control).
+    var hunkNav = el('span', 'aggregate-hunk-nav ft-hunk-nav');
+    hunkNav.hidden = true;
+    var hunkPrev = navButton('M5 12l5-5 5 5', 'Previous change', function () { gotoGroup(-1); });
+    var hunkCounter = el('span', 'aggregate-hunk-counter', '');
+    var hunkNext = navButton('M5 8l5 5 5-5', 'Next change', function () { gotoGroup(1); });
+    hunkNav.appendChild(hunkPrev);
+    hunkNav.appendChild(hunkCounter);
+    hunkNav.appendChild(hunkNext);
+    /** Change blocks of the diff shown (see buildGroups), and the one the last ↑/↓ or the cursor is in. */
+    var groups = [];
+    var groupIdx = -1;
     var more = button('ft-more', '⋯', 'More actions');
     var menu = el('div', 'ft-menu');
     menu.hidden = true;
@@ -97,7 +109,7 @@
     var openEditor = button('ft-menu-item', 'Open in editor', 'Open the file in a VS Code editor beside this panel');
     menu.appendChild(revert);
     menu.appendChild(openEditor);
-    [modePreview, modeSource, modeDiff, seen, more].forEach(function (b) { actions.appendChild(b); });
+    [hunkNav, modePreview, modeSource, modeDiff, seen, more].forEach(function (b) { actions.appendChild(b); });
     head.appendChild(title);
     head.appendChild(who);
     head.appendChild(actions);
@@ -177,6 +189,7 @@
       modeSource.classList.toggle('active', next === 'code');
       modeDiff.classList.toggle('active', next === 'diff');
       seen.hidden = !data.pending;
+      if (next !== 'diff') { groups = []; groupIdx = -1; updateHunkNav(); }
       revert.disabled = !data.pending;
       lockBar.hidden = !locked();
       lockBar.textContent = locked() ? data.lockedBy + ' is changing this file. Read only until it finishes.' : '';
@@ -233,6 +246,10 @@
             clearTimeout(saveTimer);
             saveTimer = setTimeout(save, SAVE_DELAY_MS);
           });
+          editor.onDidChangeCursorPosition(function (e) {
+            var at = groupAt(e.position.lineNumber);
+            if (at >= 0 && at !== groupIdx) { groupIdx = at; updateHunkNav(); }
+          });
           editor.addAction({
             id: 'ai-cli-file-tab-save',
             label: 'Save file',
@@ -277,6 +294,74 @@
       post({ type: 'fileTabEdit', path: filePath, content: value });
     }
 
+    /**
+     * Same blocks as the diff editor's buttons: a block ends where groupId changes (a context line)
+     * and on every added → removed transition.
+     */
+    function buildGroups(hunks) {
+      var out = [];
+      var cur = null;
+      hunks.forEach(function (hunk) {
+        var same = cur && cur.groupId === hunk.groupId && !(hunk.removedLines.length && cur.added > 0);
+        if (!same) {
+          cur = { groupId: hunk.groupId, modifiedStart: hunk.modifiedStart, added: 0 };
+          out.push(cur);
+        }
+        cur.added += hunk.addedLines.length;
+      });
+      out.forEach(function (g) {
+        g.startLine = Math.max(1, g.modifiedStart + 1);
+        g.endLine = g.added > 0 ? g.modifiedStart + g.added : g.startLine;
+      });
+      return out;
+    }
+
+    function groupAt(line) {
+      for (var i = 0; i < groups.length; i++) {
+        if (line >= groups[i].startLine && line <= groups[i].endLine) return i;
+      }
+      return -1;
+    }
+
+    function updateHunkNav() {
+      var total = groups.length;
+      hunkNav.hidden = total === 0;
+      hunkCounter.textContent = total ? ((groupIdx >= 0 ? groupIdx + 1 : '–') + ' / ' + total) : '';
+      hunkPrev.disabled = total === 0;
+      hunkNext.disabled = total === 0;
+    }
+
+    function gotoGroup(direction) {
+      if (!editor || !groups.length) return;
+      var total = groups.length;
+      var at = groupIdx;
+      if (at < 0) {
+        // Not in a block yet: the next one below the cursor, or the last one above it.
+        var line = (editor.getPosition() || { lineNumber: 1 }).lineNumber;
+        var below = groups.findIndex(function (g) { return g.startLine > line; });
+        if (direction > 0) at = below >= 0 ? below : 0;
+        else at = below > 0 ? below - 1 : total - 1;
+      } else {
+        at = (at + direction + total) % total;
+      }
+      groupIdx = at;
+      updateHunkNav();
+      var target = groups[at].startLine;
+      editor.setPosition({ lineNumber: target, column: 1 });
+      editor.revealLineInCenter(target);
+      editor.focus();
+    }
+
+    function navButton(iconPath, label, handler) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.innerHTML = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + iconPath + '"></path></svg>';
+      b.addEventListener('click', function (e) { e.stopPropagation(); handler(); });
+      return b;
+    }
+
     function resolveConflict(keep) {
       var incoming = conflictText;
       conflictText = null;
@@ -293,6 +378,9 @@
 
     function renderDiff(monaco) {
       var hunks = mode === 'diff' && data.diff && !dirty() ? data.diff.hunks : [];
+      groups = buildGroups(hunks);
+      if (groupIdx >= groups.length) groupIdx = -1;
+      updateHunkNav();
       var decos = [];
       hunks.forEach(function (hunk) {
         hunk.addedLines.forEach(function (added) {

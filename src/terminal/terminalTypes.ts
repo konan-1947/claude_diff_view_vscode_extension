@@ -158,6 +158,11 @@ export type IncomingMessage =
   | { type: 'openFile'; path: string }
   | { type: 'openSessionFiles'; key: string }
   | { type: 'markSessionSeen'; key: string }
+  | { type: 'renameTab'; id: string }
+  | { type: 'closeTab'; id: string }
+  | { type: 'sendTabResult'; from: string; to: string }
+  | { type: 'waitTab'; source: string; target: string }
+  | { type: 'unwaitTab'; source: string; target: string }
   // File tabs (Agent mode kiểu Watch, res/webview/fileTab.js)
   | { type: 'fileTabOpen'; path: string }
   | { type: 'fileTabClose'; path: string }
@@ -223,6 +228,8 @@ export interface SessionSnapshot {
   id: string;
   title: string;
   rawTitle: string;
+  /** Name the user gave the tab: shown instead of any automatic title */
+  userTitle?: string;
   kind: SessionKind;
   serialized: string;
   cols: number;

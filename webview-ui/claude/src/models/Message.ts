@@ -15,7 +15,7 @@ import { parseUsageReport } from '../models/usageReport';
 /**
  * Message type
  */
-export type MessageRole = 'user' | 'assistant' | 'system' | 'result' | 'tip' | 'slash_command_result' | 'bash';
+export type MessageRole = 'user' | 'assistant' | 'system' | 'result' | 'tip' | 'slash_command_result' | 'bash' | 'tab_result';
 
 /**
  * Message content data
@@ -348,6 +348,10 @@ function getSpecialMessageType(contentBlocks: ContentBlockType[]): MessageRole |
 
     if (blockType === 'slash_command_result') {
       return 'slash_command_result';
+    }
+
+    if (blockType === 'tab_result') {
+      return 'tab_result';
     }
   }
 

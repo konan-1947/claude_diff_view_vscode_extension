@@ -390,7 +390,8 @@ export class Session {
       this.lastPrompt = { input, attachments, message: messageModel };
     }
 
-    if (!this.summary()) {
+    // Another tab's result (<tab-result>) does not name the conversation
+    if (!this.summary() && !input.startsWith('<tab-result')) {
       this.summary(input);
     }
     this.isExplicit(false);

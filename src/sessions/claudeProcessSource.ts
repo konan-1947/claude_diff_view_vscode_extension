@@ -127,6 +127,7 @@ export class ClaudeProcessSource implements vscode.Disposable {
       // Sessions of one folder share a derived name; the id start tells them apart.
       const label = `${reg.name || path.basename(reg.cwd)} [${reg.sessionId.slice(0, 6)}]`;
       const t = this.monitor.track(key, tabId ? 'terminal' : 'external', tabId ? '' : label, tabId);
+      this.monitor.setClaudeConversation(t, { sessionId: reg.sessionId, cwd: reg.cwd });
       if (reg.status === 'waiting' || reg.status === 'blocked') {
         this.monitor.needs(t, 'Waiting for your answer');
       } else if (t.needs) {
@@ -200,6 +201,7 @@ export class ClaudeProcessSource implements vscode.Disposable {
         : Array.isArray(content) && content.some((b: any) => b?.type === 'text' && String(b.text ?? '').trim());
       if (hasText && live) { this.monitor.userMessage(t, at); }
     } else if (entry.type === 'assistant' && Array.isArray(content)) {
+      if (typeof entry.message?.model === 'string') { this.monitor.setClaudeConversation(t, { model: entry.message.model }); }
       this.monitor.assistantContent(t, content, live);
       for (const block of content) {
         if (block?.type !== 'tool_use') { continue; }

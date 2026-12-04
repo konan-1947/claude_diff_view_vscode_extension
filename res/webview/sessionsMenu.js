@@ -51,6 +51,8 @@
     document.addEventListener('mousedown', function (e) {
       if (menu.hidden) return;
       if (menu.contains(e.target) || (anchor && anchor.contains(e.target))) return;
+      // The context menu of a card (sessionRowsHtml.ts) sits outside the dropdown
+      if (e.target instanceof Element && e.target.closest('.ss-ctx')) return;
       close(false);
     });
     window.addEventListener('blur', function () { close(false); });

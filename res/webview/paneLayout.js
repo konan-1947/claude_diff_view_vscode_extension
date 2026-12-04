@@ -320,7 +320,14 @@
     function focusPane(id) {
       var g = groupOf(id);
       if (!g || (g.id === focusedGid && g.active === id)) return;
-      g.active = id;
+      // A pane that is not its group's active tab is hidden: the user cannot click into it. It gets
+      // focus only back from an earlier moment (VS Code puts focus back on the iframe that had it
+      // when the panel is revealed, e.g. right after a Sessions card switched tabs), and taking
+      // that as a pick would switch straight back. Give focus to the tab shown instead.
+      if (g.active !== id) {
+        if (opts.onStaleFocus) opts.onStaleFocus(g.active);
+        return;
+      }
       focusedGid = g.id;
       notifyActive(false);
     }

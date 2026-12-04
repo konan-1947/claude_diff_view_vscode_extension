@@ -73,6 +73,8 @@ export abstract class BaseTransport {
   readonly permissionRequested: EventEmitter<PermissionRequest> =
     new EventEmitter<PermissionRequest>();
 
+  /** Messages the extension asks this tab to send (`send_prompt`) */
+  readonly promptRequests: EventEmitter<string> = new EventEmitter<string>();
   readonly extensionConfigChanged: EventEmitter<{ key: string; value: any }> =
     new EventEmitter<{ key: string; value: any }>();
 
@@ -402,6 +404,10 @@ export abstract class BaseTransport {
   saveAttachment(fileName: string, data: string): Promise<any> {
     return this.sendRequest({ type: "save_attachment_request", fileName, data } as any);
   }
+  /** a local image named in a chat message, as a data: URL; resolves { dataUrl? } */
+  readImage(path: string): Promise<any> {
+    return this.sendRequest({ type: "read_image_request", path } as any);
+  }
   statPaths(paths: string[]): Promise<any> {
     return this.sendRequest({ type: "stat_path_request", paths });
   }
@@ -659,6 +665,12 @@ export abstract class BaseTransport {
       case "cancel_permission_request": {
         // The host gave up on that prompt: close it (the answer is ignored there)
         this.openPermissionRequests.get(req.targetRequestId)?.reject("Cancelled", false);
+        break;
+      }
+      case "send_prompt": {
+        // Sent by the extension (another tab's result, src/sessions/tabLinks.ts): goes out as a
+        // message of this tab, queued by the CLI when a turn is running
+        this.promptRequests.emit(String(req.text ?? ''));
         break;
       }
       case "insert_at_mention": {

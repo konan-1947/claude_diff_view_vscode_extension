@@ -6,13 +6,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, inject, onUnmounted, reactive, ref, watch } from 'vue';
 import type { TextBlock as TextBlockType } from '../../../models/ContentBlock';
 import type { ToolContext } from '../../../types/tool';
 import { Marked, type Token, type Tokens } from 'marked';
 import { cachedMermaid, currentMermaidTheme, mermaidKey, renderMermaid } from '../../../utils/mermaid';
 import ImageLightbox from '../../Common/ImageLightbox.vue';
+import { RuntimeKey } from '../../../composables/runtimeContext';
+import { cachedLocalImage, isLocalImageSrc, loadLocalImage, localImagesVersion } from '../../../utils/localImages';
 import DOMPurify from 'dompurify';
+
+/** Per render: local image paths with no result yet */
+let localImagesPending: string[] = [];
 
 // Own instance: the renderer overrides below need this component's CSS, so
 // they must not leak into the other places that use the global `marked`.
@@ -25,6 +30,19 @@ const md = new Marked({
     // a small gap instead of sitting flush like wrapped lines of one sentence.
     br() {
       return '<span class="md-br"></span>';
+    },
+    // A file path cannot load in the srcdoc iframe: the host sends the image
+    // back as a data: URL (utils/localImages.ts); until then only its alt shows
+    image({ href, title, text }) {
+      if (!isLocalImageSrc(href)) return false;
+      const url = cachedLocalImage(href);
+      if (url === undefined) localImagesPending.push(href);
+      const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
+      if (!url) {
+        const label = text || href;
+        return `<span class="md-image-missing" title="${escapeHtml(href)}">${url === null ? 'Image not found: ' : ''}${escapeHtml(label)}</span>`;
+      }
+      return `<img src="${url}" alt="${escapeHtml(text)}"${titleAttr}>`;
     },
   },
 });
@@ -110,6 +128,8 @@ function withNarrationHint(html: string): string {
 // Render Markdown; every code block gets a wrapper holding its copy button
 const renderedMarkdown = computed(() => {
   void mermaidVersion.value;
+  void localImagesVersion.value;
+  localImagesPending = [];
   const tokens = md.lexer(props.block.text);
   const blocks: typeof mermaidBlocks = [];
   const pending: typeof mermaidPending = [];
@@ -136,9 +156,16 @@ const renderedMarkdown = computed(() => {
   return props.block.narration ? withNarrationHint(rawHtml) : rawHtml;
 });
 
+const runtime = inject(RuntimeKey, undefined);
+
 watch(
   renderedMarkdown,
   () => {
+    if (runtime) {
+      for (const src of localImagesPending) {
+        loadLocalImage(src, async (p) => (await runtime.connectionManager.get()).readImage(p));
+      }
+    }
     for (const { source, theme } of mermaidPending) {
       void renderMermaid(source, theme).then(() => {
         if (!disposed) mermaidVersion.value++;
@@ -208,6 +235,11 @@ async function onClick(event: MouseEvent) {
   color: var(--vscode-editor-foreground);
   word-wrap: break-word;
   user-select: text;
+}
+
+.markdown-content :deep(.md-image-missing) {
+  color: var(--cs-fg-52);
+  font-style: italic;
 }
 
 .markdown-content :deep(.narration-hint) {

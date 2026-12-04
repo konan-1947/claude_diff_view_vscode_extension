@@ -122,6 +122,16 @@ export function useRuntime(): RuntimeInstance {
   onMounted(() => {
     let disposed = false;
 
+    // Another tab's result sent here by the extension (Sessions list): sent as this tab's
+    // message, queued by the CLI while a turn runs
+    const stopPromptRequests = transport.promptRequests.add((text) => {
+      if (!text.trim()) return;
+      void (async () => {
+        const session = sessionStore.activeSession() ?? await sessionStore.createSession({ isExplicit: false });
+        await session.send(text);
+      })().catch((e) => console.warn('[runtime] send_prompt failed', e));
+    });
+
     (async () => {
       const connection = await connectionManager.get();
       try { await connection.opened; } catch (e) { console.error('[runtime] open failed', e); return; }
@@ -165,12 +175,19 @@ export function useRuntime(): RuntimeInstance {
         }
       }
       if (!disposed && !sessionStore.activeSession()) {
-        await sessionStore.createSession({ isExplicit: false });
+        const session = await sessionStore.createSession({ isExplicit: false });
+        // A new tab opened with a first message (new_conversation_tab with initialPrompt: a sub
+        // session started by session_spawn): send it, as /fork does for its copy
+        const prompt = !resumeId ? bootstrap?.prompt?.trim() : undefined;
+        if (prompt && !disposed) {
+          void session.send(prompt).catch((e) => console.warn('[runtime] initial prompt failed', e));
+        }
       }
     })();
 
     onUnmounted(() => {
       disposed = true;
+      stopPromptRequests();
 
       // Clean up command registrations
       slashCommandDisposers.forEach(dispose => dispose());

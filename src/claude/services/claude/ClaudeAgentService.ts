@@ -127,6 +127,7 @@ import {
     handleListFiles,
     handleStatPath,
     handleSaveAttachment,
+    handleReadImage,
     handleOpenContent,
     handleOpenURL,
     handleOpenConfigFile,
@@ -547,7 +548,8 @@ export class ClaudeAgentService implements IClaudeAgentService {
                 },
                 additionalDirectories,
                 resumeSessionAt,
-                forkSession
+                forkSession,
+                channelId
             );
             this.logService.info('  ✓ spawnClaude() done, Query object created');
 
@@ -703,7 +705,8 @@ export class ClaudeAgentService implements IClaudeAgentService {
         onStderrError?: SdkQueryParams['onStderrError'],
         additionalDirectories?: string[],
         resumeSessionAt?: string,
-        forkSession?: boolean
+        forkSession?: boolean,
+        channelId?: string
     ): Promise<Query> {
         return this.sdkService.query({
             inputStream,
@@ -717,7 +720,8 @@ export class ClaudeAgentService implements IClaudeAgentService {
             onStderrError,
             additionalDirectories,
             resumeSessionAt,
-            forkSession
+            forkSession,
+            channelId
         });
     }
 
@@ -1036,6 +1040,9 @@ export class ClaudeAgentService implements IClaudeAgentService {
 
         case "save_attachment_request":
             return handleSaveAttachment(request as any);
+
+        case "read_image_request":
+            return handleReadImage(request as any, this.handlerContext);
 
             // Process operations
             case "exec":

@@ -19,6 +19,8 @@ interface BaseRecord {
   kind: SessionKind;
   title: string;
   rawTitle: string;
+  /** Name the user gave the tab (Sessions list → Rename): wins over every automatic title */
+  userTitle?: string;
   exited: boolean;
   exitCode: number;
   cols: number;
@@ -49,6 +51,8 @@ interface ClaudeRecord extends BaseRecord {
    * the original, which another tab owns.
    */
   forkOf?: string;
+  /** Sub session (session_spawn): the Claude UI tab that started it */
+  parentId?: string;
 }
 
 /** What a new chat tab starts with */
@@ -57,6 +61,8 @@ export interface ChatTabStart {
   forkOf?: string;
   /** Sent as the tab's first message (only when created, never on a rebuild) */
   initialPrompt?: string;
+  /** Sub session of this tab: opened after it, in the background (the parent keeps focus) */
+  parentId?: string;
 }
 
 /**
@@ -118,6 +124,8 @@ export class TerminalSessionStore implements vscode.Disposable {
     id: string; title: string; kind: SessionKind;
     /** Chat tab: conversation to open, a copy of it when `fork` */
     resume?: string; fork?: boolean; prompt?: string;
+    /** Sub session: the tab that started it (placed after it, opened in the background) */
+    parent?: string;
   }>();
   readonly onCreated = this._onCreated.event;
   private readonly _onClosed = new vscode.EventEmitter<string>();
@@ -128,7 +136,7 @@ export class TerminalSessionStore implements vscode.Disposable {
   readonly onExit = this._onExit.event;
   private readonly _onError = new vscode.EventEmitter<{ id: string; message: string }>();
   readonly onError = this._onError.event;
-  private readonly _onTitle = new vscode.EventEmitter<{ id: string; title: string }>();
+  private readonly _onTitle = new vscode.EventEmitter<{ id: string; title: string; user?: string }>();
   readonly onTitle = this._onTitle.event;
   /** OMP tab: a TSP message for its webview view (src/omp2/tspEngine.ts) */
   private readonly _onTsp = new vscode.EventEmitter<{ id: string; msg: TspMessage }>();
@@ -197,14 +205,16 @@ export class TerminalSessionStore implements vscode.Disposable {
       rows: Math.max(1, rows | 0),
       sessionId,
       forkOf: sessionId ? undefined : start.forkOf,
+      parentId: start.parentId && this.sessions.has(start.parentId) ? start.parentId : undefined,
     };
     this.sessions.set(id, rec);
-    this.activeId = id;
+    if (!rec.parentId) this.activeId = id;
     this._onCreated.fire({
       id, title: rec.title, kind: rec.kind,
       resume: rec.sessionId ?? rec.forkOf,
       fork: !rec.sessionId && !!rec.forkOf,
       prompt: start.initialPrompt || undefined,
+      parent: rec.parentId,
     });
     this.schedulePersist();
     return id;
@@ -244,6 +254,7 @@ export class TerminalSessionStore implements vscode.Disposable {
       engine.onSessionId(() => this.schedulePersist()),
       engine.onTitle((title) => {
         rec.rawTitle = title;
+        if (rec.userTitle) return;
         // Kept on the record so a rebuilt webview shows it again (snapshot()).
         rec.title = title.trim() ? `${baseTitle}: ${title.trim()}` : baseTitle;
         this._onTitle.fire({ id, title: rec.title });
@@ -361,6 +372,10 @@ export class TerminalSessionStore implements vscode.Disposable {
     if (this.activeId === id) {
       this.activeId = undefined;
     }
+    // Sub sessions of a closed tab become tabs of their own
+    for (const other of this.sessions.values()) {
+      if (other.kind === 'claude' && other.parentId === id) other.parentId = undefined;
+    }
     this._onClosed.fire(id);
     if (rec.kind !== 'terminal') this.schedulePersist();
     if (this.sessions.size === 0) {
@@ -425,8 +440,38 @@ export class TerminalSessionStore implements vscode.Disposable {
       .map((rec) => rec.id);
   }
 
+  /**
+   * Renames a tab (Sessions list → Rename). The name sticks: automatic titles (a shell's, the
+   * Claude UI's from the conversation, omp's) no longer replace it. An empty name goes back to them.
+   */
+  rename(id: string, title: string): void {
+    const rec = this.sessions.get(id);
+    if (!rec) return;
+    const next = title.trim();
+    rec.userTitle = next || undefined;
+    if (next) {
+      rec.title = next;
+    } else if (rec.kind === 'terminal') {
+      rec.title = resolveShellName();
+    } else if (isTsp(rec)) {
+      rec.title = rec.rawTitle.trim() ? `${OMP_TITLE}: ${rec.rawTitle.trim()}` : OMP_TITLE;
+    }
+    this._onTitle.fire({ id, title: rec.title, user: rec.userTitle });
+    if (rec.kind !== 'terminal') this.schedulePersist();
+  }
+
+  /** The name the user gave this tab, if any (automatic renames leave such a tab alone). */
+  userTitleOf(id: string): string | undefined {
+    return this.sessions.get(id)?.userTitle;
+  }
+
   isClaude(id: string): boolean {
     return this.sessions.get(id)?.kind === 'claude';
+  }
+
+  /** The tab that started this sub session (session_spawn), while it is open. */
+  parentOf(id: string): string | undefined {
+    return this.claudeRecord(id)?.parentId;
   }
 
   setClaudeTitle(id: string, title: string): void {
@@ -441,8 +486,9 @@ export class TerminalSessionStore implements vscode.Disposable {
   }
 
   /** Every tab, in creation order, for the Sessions menu (src/sessions/). */
-  tabs(): { id: string; kind: SessionKind; title: string; exited: boolean; pid?: number; claudeSessionId?: string }[] {
+  tabs(): { id: string; kind: SessionKind; title: string; exited: boolean; pid?: number; claudeSessionId?: string; parentId?: string }[] {
     return [...this.sessions.values()].map((rec) => ({
+      parentId: rec.kind === 'claude' ? rec.parentId : undefined,
       id: rec.id,
       kind: rec.kind,
       title: rec.title,
@@ -490,19 +536,29 @@ export class TerminalSessionStore implements vscode.Disposable {
     // The window opens with a terminal, as it does without saved tabs
     if (this.sessions.size === 0) this.create(80, 24);
     const ids = new Map<string, string>();
+    const parents: [string, string][] = [];
     for (const tab of saved.tabs) {
       if (!tab || typeof tab.id !== 'string') continue;
       let id: string;
       if (tab.kind === 'claude') {
         id = this.createClaude(80, 24, tab.sessionId, { forkOf: tab.forkOf });
         if (tab.title) this.setClaudeTitle(id, tab.title);
+        if (tab.userTitle && tab.title) this.rename(id, tab.title);
+        if (tab.parentId) parents.push([id, tab.parentId]);
       } else if (tab.kind === 'omp2' || tab.kind === 'ompv') {
         // 'omp2': a tab of the removed tspView.js renderer, reopened as the current OMP tab
         id = this.createOmp2(100, 30, { resume: tab.ompSessionId, title: tab.title?.replace(/^OMP2?(?=:|$)/, OMP_TITLE) });
+        if (tab.userTitle && tab.title) this.rename(id, tab.title);
       } else {
         continue;
       }
       ids.set(tab.id, id);
+    }
+    // Sub session links, once every tab has its new id
+    for (const [id, oldParent] of parents) {
+      const rec = this.claudeRecord(id);
+      const parent = ids.get(oldParent);
+      if (rec && parent) rec.parentId = parent;
     }
     if (saved.layout) this._layout = remapLayout(saved.layout, ids);
     if (saved.activeId && ids.has(saved.activeId)) this.activeId = ids.get(saved.activeId);
@@ -523,8 +579,9 @@ export class TerminalSessionStore implements vscode.Disposable {
     if (!this.memento) return;
     const tabs: PersistedTab[] = [];
     for (const rec of this.sessions.values()) {
-      if (rec.kind === 'claude') tabs.push({ id: rec.id, kind: 'claude', title: rec.title, sessionId: rec.sessionId, forkOf: rec.forkOf });
-      else if (isTsp(rec)) tabs.push({ id: rec.id, kind: rec.kind, title: rec.title, ompSessionId: rec.engine.sessionId });
+      const userTitle = rec.userTitle ? true : undefined;
+      if (rec.kind === 'claude') tabs.push({ id: rec.id, kind: 'claude', title: rec.title, sessionId: rec.sessionId, forkOf: rec.forkOf, parentId: rec.parentId, userTitle });
+      else if (isTsp(rec)) tabs.push({ id: rec.id, kind: rec.kind, title: rec.title, ompSessionId: rec.engine.sessionId, userTitle });
     }
     const state: PersistedChats = { v: 1, tabs, layout: this._layout, activeId: this.activeId };
     void this.memento.update(PERSIST_KEY, tabs.length ? state : undefined);
@@ -547,6 +604,7 @@ export class TerminalSessionStore implements vscode.Disposable {
         id,
         title: rec.title,
         rawTitle: rec.rawTitle,
+        userTitle: rec.userTitle,
         kind: rec.kind,
         serialized: rec.kind === 'terminal' ? rec.serializer.serialize() : '',
         cols: rec.cols,
@@ -637,10 +695,10 @@ export class TerminalSessionStore implements vscode.Disposable {
 const PERSIST_KEY = 'ai-cli-diff-view.chatTabs';
 
 type PersistedTab =
-  | { id: string; kind: 'claude'; title: string; sessionId?: string; forkOf?: string }
-  | { id: string; kind: 'ompv'; title: string; ompSessionId?: string }
+  | { id: string; kind: 'claude'; title: string; sessionId?: string; forkOf?: string; parentId?: string; userTitle?: boolean }
+  | { id: string; kind: 'ompv'; title: string; ompSessionId?: string; userTitle?: boolean }
   /** saved before the tspView.js renderer was removed: read only */
-  | { id: string; kind: 'omp2'; title: string; ompSessionId?: string };
+  | { id: string; kind: 'omp2'; title: string; ompSessionId?: string; userTitle?: boolean };
 
 interface PersistedChats {
   v: 1;

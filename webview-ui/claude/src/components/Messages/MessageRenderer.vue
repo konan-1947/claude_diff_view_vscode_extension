@@ -18,6 +18,7 @@ import SystemMessage from './SystemMessage.vue';
 import TipMessage from './TipMessage.vue';
 import SlashCommandResultMessage from './SlashCommandResultMessage.vue';
 import BashMessage from './BashMessage.vue';
+import TabResultMessage from './TabResultMessage.vue';
 
 interface Props {
   message: Message;
@@ -39,6 +40,8 @@ const messageComponent = computed(() => {
       return SlashCommandResultMessage;
     case 'bash':
       return BashMessage;
+    case 'tab_result':
+      return TabResultMessage;
     case 'system':
       return SystemMessage;
     default:

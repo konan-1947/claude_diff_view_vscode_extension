@@ -8,7 +8,7 @@ import {
 } from './services/serviceRegistry';
 import { VSCodeTransport } from './services/claude/transport/VSCodeTransport';
 import type { IClaudeAgentService as AgentServiceApi } from './services/claude/ClaudeAgentService';
-import type { IClaudeSdkService as SdkServiceApi, BeforeFileWrite } from './services/claude/ClaudeSdkService';
+import type { IClaudeSdkService as SdkServiceApi, BeforeFileWrite, SubSessionHost } from './services/claude/ClaudeSdkService';
 import type { IWebViewService as WebViewServiceApi } from './services/webViewService';
 
 /**
@@ -29,11 +29,14 @@ export function createClaudeUiBackend(
   context: vscode.ExtensionContext,
   beforeFileWrite: BeforeFileWrite,
   afterFileWrite: (filePath: string) => void,
+  /** The `tabs` tools (session_spawn and the sub session mailbox); made from `webViews`, which they need */
+  subSessions?: (webViews: WebViewServiceApi) => SubSessionHost,
 ): ClaudeUiBackend {
   const builder = new InstantiationServiceBuilder();
   registerServices(builder, context);
   const instantiation = builder.seal();
   const webViews = instantiation.invokeFunction((accessor) => accessor.get(IWebViewService));
+  const spawner = subSessions?.(webViews);
 
   let agent: AgentServiceApi | undefined;
   let sdk: SdkServiceApi | undefined;
@@ -50,6 +53,7 @@ export function createClaudeUiBackend(
     sdk = started.sdk;
     sdk.setBeforeFileWrite(beforeFileWrite);
     sdk.setAfterFileWrite(afterFileWrite);
+    sdk.setSubSessions(spawner);
     agent.setTransport(instantiation.createInstance(VSCodeTransport));
     agent.start();
     return agent;
@@ -65,6 +69,7 @@ export function createClaudeUiBackend(
     dispose: () => {
       sdk?.setBeforeFileWrite(undefined);
       sdk?.setAfterFileWrite(undefined);
+      sdk?.setSubSessions(undefined);
       void agent?.shutdown();
     },
   };
