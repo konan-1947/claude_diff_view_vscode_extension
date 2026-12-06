@@ -199,6 +199,24 @@ function toolFilePath(input: unknown): string | undefined {
 /** CLI flag-settings overlay, passed with --settings (profile switching writes here). */
 const FLAG_SETTINGS_PATH = path.join(os.homedir(), '.claude', 'ai-cli-diff-view-settings.json');
 
+/*
+ * Server instructions of the `tabs` MCP server. Sub sessions are this extension's own idea:
+ * Claude knows of them only through what we put in the prompt, and MCP tools are deferred
+ * behind tool search (always in Code Mode), so a bare tool description is not enough — Claude
+ * would reach for the visible Agent tool when the user says "sub session". `alwaysLoad` keeps
+ * the tools in the prompt; these lines say when to use them.
+ */
+const PARENT_INSTRUCTIONS =
+    'Sub sessions are separate Claude Code conversations in their own Claude UI tabs, next to this one. '
+    + 'When the user asks for a sub session (also written sub-session, subsession, "sub session" in any '
+    + 'language) or a separate tab / session for some work, start it with mcp__tabs__session_spawn — '
+    + 'NEVER the Agent tool, whose subagents have no tab. Several session_spawn calls in one message run '
+    + 'in parallel. Messages your sub sessions leave you are read with mcp__tabs__read_sub_sessions.';
+const SUB_SESSION_INSTRUCTIONS =
+    'You are a sub session: another Claude UI tab (your parent) started you. To report to it without '
+    + 'interrupting it, use mcp__tabs__send_to_parent; to make it act now, use mcp__tabs__call_parent. '
+    + 'You cannot start sub sessions of your own.';
+
 const VS_CODE_APPEND_PROMPT = `
   # VSCode Extension Context
 
@@ -737,7 +755,11 @@ export class ClaudeSdkService implements IClaudeSdkService {
                 { text: z.string().describe('The message, complete on its own: the parent does not see this conversation') },
                 async (args) => run(() => host.callParent(channelId, args.text)),
             );
-            return sdk.createSdkMcpServer({ name: 'tabs', version: '1.0.0', tools: [sendTool, callTool] });
+            return sdk.createSdkMcpServer({
+                name: 'tabs', version: '1.0.0', alwaysLoad: true,
+                instructions: SUB_SESSION_INSTRUCTIONS,
+                tools: [sendTool, callTool],
+            });
         }
         const readTool = sdk.tool(
             'read_sub_sessions',
@@ -768,7 +790,11 @@ export class ClaudeSdkService implements IClaudeSdkService {
                 }
             },
         );
-        return sdk.createSdkMcpServer({ name: 'tabs', version: '1.0.0', tools: [spawnTool, readTool] });
+        return sdk.createSdkMcpServer({
+            name: 'tabs', version: '1.0.0', alwaysLoad: true,
+            instructions: PARENT_INSTRUCTIONS,
+            tools: [spawnTool, readTool],
+        });
     }
 
     async getCliInvocation(): Promise<CliInvocation> {
